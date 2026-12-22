@@ -16,7 +16,7 @@ const box = "rounded-control border border-line-strong px-2 py-1.5";
 
 // Reports (database.md §12.3): stock movement, expiry, sales register, item sales, purchase
 // register, cash book. Each follows its own permission; cost columns need view_cost_prices.
-// CSV download needs an A3 (two-factor) session and is logged.
+// CSV download needs the password confirmed within the last 5 minutes and is logged.
 export default async function Reports({ searchParams }: { searchParams: Promise<{ r?: string; from?: string; to?: string; days?: string; store?: string }> }) {
   const ctx = await requireTenant({ operation: "admin.area", allowPendingTenant: true, next: "/admin/reports" });
   const allowed = allowedReports(ctx);

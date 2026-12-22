@@ -7,7 +7,7 @@ import { serviceClient } from "@/lib/supabase/service";
 import { hmac, newToken } from "@/lib/auth/hmac";
 
 // Super Admin actions (B2). Every one starts with requireSuperAdmin(): session + active
-// platform_admins row + aal2. Writes go through the SECURITY DEFINER functions of migration
+// platform_admins row. Writes go through the SECURITY DEFINER functions of migration
 // 0014, which validate and audit. None of these touch a clinic's patients, stock or money.
 
 export type FormResult = { ok: true; message?: string; link?: string } | { ok: false; error: string };
@@ -24,6 +24,7 @@ const ERRORS: Record<string, string> = {
   OVERPAYMENT: "That payment is more than the invoice's balance.",
   INVOICE_VOID: "That invoice is void.",
   MEMBER_NOT_INVITABLE: "This person has already accepted their invite.",
+  MEMBER_NOT_RESETTABLE: "This person hasn't signed up yet, or is inactive. Send an invite link instead.",
   CREDENTIAL_NOT_FOUND: "That registration was not found.",
   ADMIN_EMAIL_IN_USE: "That email is already the admin of another clinic. Use a different email.",
   BAD_PAN: "PAN is 9 digits.",
@@ -35,11 +36,12 @@ function friendly(e: { message?: string } | null): string {
   return "Something went wrong. Nothing was changed.";
 }
 
-async function inviteLink(token: string): Promise<string> {
+async function appLink(path: string): Promise<string> {
   const h = await headers();
   const base = process.env.NEXT_PUBLIC_APP_URL || `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
-  return `${base.replace(/\/$/, "")}/invite/${token}`;
+  return `${base.replace(/\/$/, "")}${path}`;
 }
+const inviteLink = (token: string) => appLink(`/invite/${token}`);
 
 // ── plans ─────────────────────────────────────────────────────────────────────
 export async function savePlan(fd: FormData): Promise<FormResult> {
@@ -161,6 +163,18 @@ export async function reissueAdminInvite(fd: FormData): Promise<FormResult> {
   return { ok: true, message: "New invite link. The previous link no longer works. Shown only now.", link: await inviteLink(token) };
 }
 
+/** D-163: a one-time password reset link (24 hours) for a clinic staff member who has signed
+ *  up. Older open links stop working. Shown once; the Super Admin sends it by hand. */
+export async function issuePasswordReset(fd: FormData): Promise<FormResult> {
+  const { admin } = await requireSuperAdmin();
+  const token = newToken();
+  const { error } = await serviceClient().rpc("issue_password_reset", {
+    p_tenant: s(fd, "tenant_id"), p_member: s(fd, "member_id"), p_token_hash: hmac("reset", token), p_by_admin: admin.id,
+  });
+  if (error) return { ok: false, error: friendly(error) };
+  return { ok: true, message: "Password reset link. It works once, for 24 hours, and is shown only now.", link: await appLink(`/reset/${token}`) };
+}
+
 /** P-30: CMediSewa verifies a registration (e.g. the clinic's only doctor-admin's own NMC). */
 export async function verifyCredentialAsPlatform(fd: FormData): Promise<FormResult> {
   const { admin } = await requireSuperAdmin();
@@ -180,7 +194,7 @@ export type CreateClinicResult =
   | { ok: false; error: string };
 
 /** Create a clinic at once (no website application). Same provisioning as an approval; the
- *  clinic admin gets a one-time setup link (7 days) to set a password and 2FA, then signs in
+ *  clinic admin gets a one-time setup link (7 days) to set a password, then signs in
  *  at the clinic's own link and adds staff. The link is shown only in this response. */
 export async function createClinic(input: {
   name: string; slug: string; ownerName: string; ownerEmail: string; phone: string; district?: string; municipality?: string; pan?: string;

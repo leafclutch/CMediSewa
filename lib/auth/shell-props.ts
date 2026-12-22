@@ -2,7 +2,7 @@ import "server-only";
 import type { TenantContext } from "./context";
 import { serviceClient } from "@/lib/supabase/service";
 
-const LEVEL_LABEL = { A1: "Signed in with PIN", A2: "Signed in with password", A3: "Signed in with password + code" } as const;
+const LEVEL_LABEL = { A1: "Signed in with PIN", A2: "Signed in with password", A3: "Signed in with password" } as const;
 
 /** Keys that open the Admin area for someone who is not the tenant admin. */
 export const ADMIN_AREA_KEYS = [

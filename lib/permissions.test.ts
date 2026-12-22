@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { PERMISSION_CATALOG, PERMISSION_KEYS, ROLE_TEMPLATES, OPERATION_ASSURANCE, isClinical, meetsLevel, mfaRequired, pinProblem } from "./permissions.ts";
+import { PERMISSION_CATALOG, PERMISSION_KEYS, ROLE_TEMPLATES, OPERATION_ASSURANCE, isClinical, meetsLevel, pinProblem } from "./permissions.ts";
 import { MODULE_KEYS } from "./modules.ts";
 
 const sql = fs.readFileSync(new URL("../supabase/migrations/20261120100800_permission_catalog.sql", import.meta.url), "utf8");
@@ -56,13 +56,11 @@ test("assurance levels and the operation matrix", () => {
   assert.equal(OPERATION_ASSURANCE["clinical.chart"].level, "A2", "a PIN alone never opens a chart (D-27)");
   assert.equal(OPERATION_ASSURANCE["admin.area"].level, "A2");
   assert.equal(OPERATION_ASSURANCE["front_desk.operate"].level, "A1");
-  assert.equal(OPERATION_ASSURANCE["devices.manage"].level, "A3");
+  assert.equal(OPERATION_ASSURANCE["devices.manage"].level, "A2");
+  assert.ok(OPERATION_ASSURANCE["devices.manage"].recentReauth && OPERATION_ASSURANCE["export"].recentReauth);
 });
 
-test("P-11 and P-19 defaults", () => {
-  assert.equal(mfaRequired({ membershipRole: "tenant_admin", professions: [] }), true);
-  assert.equal(mfaRequired({ membershipRole: "tenant_member", professions: ["doctor"] }), true);
-  assert.equal(mfaRequired({ membershipRole: "tenant_member", professions: ["pharmacist"] }), false);
+test("P-19 defaults", () => {
   assert.equal(pinProblem("480715"), null);
   for (const bad of ["12345", "1234567", "abcdef", "111111", "123456", "987654", "456789"]) assert.notEqual(pinProblem(bad), null, bad);
 });

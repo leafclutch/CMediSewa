@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireSuperAdmin } from "@/lib/auth/guards";
 import { getTenantDetail, listPlans, npr } from "@/lib/platform/admin-data";
-import { setTenantStatus, addSubscription, issueInvoice, recordPayment, reissueAdminInvite, verifyCredentialAsPlatform } from "@/app/actions/platform";
+import { setTenantStatus, addSubscription, issueInvoice, recordPayment, reissueAdminInvite, verifyCredentialAsPlatform, issuePasswordReset } from "@/app/actions/platform";
 import { ActionForm, field, label } from "@/components/platform/action-form";
 import { PageHeader, Panel } from "@/components/ui/primitives";
 import { formatKathmandu } from "@/lib/platform/overview";
@@ -124,6 +124,27 @@ export default async function ClinicDetail({ params }: { params: Promise<{ id: s
                 ) : null}
               </>
             ) : <p className="text-ink-soft">No clinic admin.</p>}
+          </Panel>
+
+          <Panel title="Staff" aside={<span className="text-sm text-ink-faint">{d.staff.length}</span>}>
+            {d.staff.length === 0 ? <p className="text-ink-soft">No staff yet.</p> : (
+              <ul className="divide-y divide-line">
+                {d.staff.map((m) => (
+                  <li key={m.id} className="py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-medium">{m.display_name}{m.membership_role === "tenant_admin" ? <span className="text-ink-faint"> · admin</span> : null}</p>
+                      <p className="truncate text-ink-soft">{m.email ?? (m.username ? `Username: ${m.username}` : "")}{!m.is_active ? " · inactive" : !m.auth_user_id ? " · not signed up yet" : ""}</p>
+                    </div>
+                    {m.auth_user_id && m.is_active ? (
+                      <ActionForm action={issuePasswordReset} submitLabel="Reset password" tone="secondary" className="mt-1.5 [&_button]:px-2.5 [&_button]:py-1 [&_button]:text-sm"
+                        confirm={`Make a password reset link for ${m.display_name}? Their current password keeps working until they use it.`}>
+                        <input type="hidden" name="tenant_id" value={id} /><input type="hidden" name="member_id" value={m.id} />
+                      </ActionForm>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
           </Panel>
 
           <Panel title="Registrations" aside={<span className="text-sm text-ink-faint">{d.credentials.filter((c) => !c.verified_at).length} waiting</span>}>

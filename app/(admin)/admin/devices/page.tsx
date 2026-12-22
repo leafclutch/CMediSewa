@@ -8,7 +8,7 @@ import { DevicesPanel } from "@/components/auth/devices-panel";
 export const metadata = { title: "Trusted devices" };
 export const dynamic = "force-dynamic";
 
-// devices.manage = A3 (password + authenticator) or a re-auth within 5 minutes (permissions.md §3).
+// devices.manage = password confirmed within the last 5 minutes (permissions.md §3).
 export default async function Devices() {
   const ctx = await requireTenant({ operation: "devices.manage", permission: "manage_staff", allowPendingTenant: true, next: "/admin/devices" });
   const db = serviceClient();

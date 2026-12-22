@@ -1430,6 +1430,30 @@ forms for Enter, anything under [data-kbd="off"]. Boxes inside a closed <details
   doctor via #book-<id>), "No OPD today" names the next OPD day; each doctor's week as a Sun–Sat
   strip with today outlined; services and prices; Visit us; a Call / Book bar pinned on phones.
   Fixed: the booking form's fieldsets widened the page on phones (min-w-0).
+- **Two-week sign-in, blur-only idle lock, Super Admin reset links (D-163, owner 2026-12-22:
+  "make session not expire for 2 weeks by default, add pw reset at the superadmin panel"):**
+  (1) A sign-in lasts SESSION_DAYS = 14 (lib/auth/session.ts): writeAssurance sets
+  session_assurance.expires_at = now + 14 days on every password sign-in, step-up, PIN sign-in
+  and invite/reset sign-in. requireTenant sends a session with no live assurance row to
+  /login/verify?why=expired (same session; the password renews it). Super Admin: the newest JWT
+  "amr" timestamp; older than 14 days → /superadmin/login?expired=1. Supabase's own session
+  settings must not be shorter (default: no time-box). (2) Owner chose "idle lock only blurs":
+  no countdown, no sign-out; any tap or key brings the screen back; Settings label "Hide the
+  screen after". (3) Migration 0069 password_resets: issue_password_reset (platform admin, member
+  signed up + active; older open links revoked; audited), password_reset_preview,
+  use_password_reset; 24 h, one use, HMAC "reset:" of the token only. Super Admin → clinic page
+  → Staff panel → Reset password (any signed-up staff, admins included) → link /reset/<token>
+  shown once. resetPassword sets the password (admin API), marks the link used, ends every
+  session (global sign-out via a throwaway sign-in) and clears their assurance rows, then signs
+  them in here (admins → /admin). PIN on trusted devices is untouched by a reset.
+- **No authenticator code at sign-in (D-162, owner 2026-12-22: "remove the authenticator code for
+  login", everyone incl. Super Admin; replaces P-11 and the TOTP part of D-05/L1):** sign-in is
+  email/username + password for everyone. Removed: /login/mfa, /superadmin/login/mfa, TotpForm,
+  prepare/verify*Mfa, mfaRequired(), the aal2 check in requireSuperAdmin and requireTenant.
+  Nothing produces A3 any more (old A3 rows read as A2; the DB still accepts A3). staff.manage,
+  devices.manage and export are now A2 + password confirmed within 5 minutes (export used to
+  need A3 and no re-auth). Accepting an invite goes to /admin for clinic admins, else /employee.
+  Supabase TOTP factors already set up are left in place and simply never asked for.
 - **Launch logo (D-161, owner: like HRestroSewa):** as HRestroSewa: per-device iOS launch images and the
   manifest for Android, all from ONE mark drawn in code (lib/pwa/mark.ts), which now also draws the
   app icons. Plus an in-app launch screen for the installed app while the first screen loads. The

@@ -38,10 +38,10 @@ legal areas that need verification by qualified Nepali counsel before launch.
   host (D-59), with Supabase cookie names distinct from the patient cookie `cm_patient`. Access-token TTL about 1h with refresh rotation. Each session's
   assurance is in `session_assurance` (keyed by the JWT `session_id`). One user per device:
   switching user signs out locally first. An **idle lock** (default 10 min on trusted
-  devices, 15 on others) blurs the screen. A PIN unlock keeps A2 only within the shift
+  devices, 15 on others) blurs the screen; it does not sign out (D-163). A sign-in lasts 14 days
+  (`session_assurance.expires_at`, renewed by each password entry; Super Admin: JWT `amr` time). A PIN unlock keeps A2 only within the shift
   window of a password sign-in on that device. Logout is local scope. "Sign out everywhere"
-  is deliberate (user or admin). A password reset revokes all sessions and forces a PIN
-  change.
+  is deliberate (user or admin). A password reset (Super Admin link, D-163) revokes all sessions.
 - **Device trust** is revocable at any time. Revoking it kills the PIN sessions minted on
   that device. Device enrolment and revocation are audited.
 - **Patient sessions are entirely separate** (D-31): OTP sign-in, `patient_sessions`

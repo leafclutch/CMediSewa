@@ -166,19 +166,14 @@ export const OPERATION_ASSURANCE = {
   "stock.post":             { level: "A2" },
   "money.correct":          { level: "A2", recentReauth: true },
   "settings.change":        { level: "A2", recentReauth: true },
-  "staff.manage":           { level: "A3", recentReauth: true },
-  "devices.manage":         { level: "A3", recentReauth: true },
-  "export":                 { level: "A3" },
+  "staff.manage":           { level: "A2", recentReauth: true },
+  "devices.manage":         { level: "A2", recentReauth: true },
+  "export":                 { level: "A2", recentReauth: true },
   "break_glass":            { level: "A2", recentReauth: true },
 } as const satisfies Record<string, { level: AssuranceLevel; recentReauth?: boolean }>;
 export type Operation = keyof typeof OPERATION_ASSURANCE;
 
 export const RECENT_REAUTH_MS = 5 * 60 * 1000;
-
-/** P-11 default: 2FA is mandatory for clinic admins and doctors (and always for platform admins). */
-export function mfaRequired(m: { membershipRole: string; professions: readonly string[] }): boolean {
-  return m.membershipRole === "tenant_admin" || m.professions.includes("doctor");
-}
 
 /** P-19 default: 6 digits, refusing the obvious ones. */
 export function pinProblem(pin: string): string | null {

@@ -5,7 +5,7 @@ import { requireTenant } from "@/lib/auth/context";
 import { serviceClient } from "@/lib/supabase/service";
 import { clinicalError, clinicalWrite } from "@/lib/clinical";
 
-// Doctor and nurse actions (B4b). Clinical work needs A2 (password; doctors also 2FA), which
+// Doctor and nurse actions (B4b). Clinical work needs A2 (password), which
 // requireTenant enforces; the database checks the care relationship again on every call.
 
 type R = { ok: true; message?: string } | { ok: false; error: string };

@@ -6,7 +6,7 @@ import { serviceClient } from "@/lib/supabase/service";
 import { getAuthIdentity, type AuthIdentity } from "./current-user";
 import { LAST_TENANT_COOKIE } from "./hmac";
 import {
-  OPERATION_ASSURANCE, RECENT_REAUTH_MS, meetsLevel, mfaRequired,
+  OPERATION_ASSURANCE, RECENT_REAUTH_MS, meetsLevel,
   type AssuranceLevel, type Operation, type Permission,
 } from "@/lib/permissions";
 import type { ModuleKey } from "@/lib/modules";
@@ -30,7 +30,6 @@ export type TenantContext = {
   deviceId: string | null;
   passwordAuthAt: Date | null;
   reauthAt: Date | null;
-  mfaRequired: boolean;
   shiftWindowHours: number;
   idleLockMinutes: number;
   pinPolicy: "off" | "allowed" | "required";
@@ -62,9 +61,10 @@ export const getTenantContext = cache(async (): Promise<TenantContext | null> =>
   if (!data) return null;
   const r = data as RawContext;
   const a = r.assurance && r.assurance.tenant_id === r.tenant_id ? r.assurance : null;
-  // The JWT's aal2 (a verified authenticator code) is authoritative for A3. A session with no
-  // assurance record (created outside our sign-in flows) is treated as the weakest level.
-  const level: AssuranceLevel = identity.aal === "aal2" ? "A3" : a?.level === "A3" ? "A2" : a?.level ?? "A1";
+  // There is no authenticator step, so the strongest level is A2 (password); old A3 records
+  // count as A2. A session with no assurance record (created outside our sign-in flows) is
+  // treated as the weakest level.
+  const level: AssuranceLevel = a?.level === "A3" ? "A2" : a?.level ?? "A1";
   return {
     identity,
     memberId: r.member_id, tenantId: r.tenant_id, tenantSlug: r.tenant_slug, tenantName: r.tenant_name,
@@ -74,7 +74,6 @@ export const getTenantContext = cache(async (): Promise<TenantContext | null> =>
     level, method: a?.method ?? null, deviceId: a?.device_id ?? null,
     passwordAuthAt: a?.password_auth_at ? new Date(a.password_auth_at) : null,
     reauthAt: a?.reauth_at ? new Date(a.reauth_at) : null,
-    mfaRequired: mfaRequired({ membershipRole: r.membership_role, professions: r.professions }),
     shiftWindowHours: r.shift_window_hours ?? 12, idleLockMinutes: r.idle_lock_minutes ?? 10,
     pinPolicy: r.pin_policy ?? "allowed",
   };
@@ -101,7 +100,7 @@ export function homeFor(ctx: Pick<TenantContext, "membershipRole" | "roles" | "l
 
 /**
  * The guard for every tenant page and action (permissions.md §1–§3):
- * signed in → active member → tenant open for this area → MFA done where required →
+ * signed in → active member → tenant open for this area →
  * assurance level for the operation (step-up otherwise) → optional permission.
  */
 export async function requireTenant(opts: {
@@ -121,8 +120,9 @@ export async function requireTenant(opts: {
   if (ctx.tenantStatus === "pending" && !opts.allowPendingTenant) redirect(ctx.membershipRole === "tenant_admin" ? "/admin" : "/not-live");
 
   const need = OPERATION_ASSURANCE[opts.operation];
-  // A password session of someone who must use 2FA is finished at the MFA step first.
-  if (ctx.mfaRequired && ctx.method !== "pin" && ctx.identity.aal !== "aal2") redirect("/login/mfa");
+  // No live assurance record: the sign-in is older than SESSION_DAYS (or was made outside our
+  // sign-in flows). Ask for the password again on this same session.
+  if (!ctx.method) redirect(`/login/verify?why=expired&next=${encodeURIComponent(opts.next ?? "/employee")}`);
   if (!meetsLevel(ctx.level, need.level)) {
     redirect(`/login/verify?next=${encodeURIComponent(opts.next ?? "/employee")}`);
   }

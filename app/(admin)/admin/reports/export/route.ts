@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-// CSV download of a report (W-17 §7): needs an A3 (two-factor) session, follows the same
+// CSV download of a report (W-17 §7): needs the password confirmed within the last 5 minutes, follows the same
 // permissions and store access as the page, and is written to the audit log.
 export async function GET(req: Request) {
   const url = new URL(req.url);

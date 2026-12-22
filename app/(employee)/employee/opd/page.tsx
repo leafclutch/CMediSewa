@@ -19,8 +19,7 @@ const CHIP: Record<string, [string, string]> = {
   closed: ["Done", "text-ok"], cancelled: ["Cancelled", "text-ink-faint"],
 };
 
-// The doctor's OPD (W-13/W-14). Clinical work needs a password session (A2) and doctors also
-// finish 2FA (P-11). The chart is read through open_chart (care relationship checked and the
+// The doctor's OPD (W-13/W-14). Clinical work needs a password session (A2). The chart is read through open_chart (care relationship checked and the
 // opening logged); the consultation is the visit's draft encounter.
 export default async function OpdDesk() {
   const ctx = await requireTenant({ operation: "clinical.chart", permission: "write_consultation", next: "/employee/opd" });

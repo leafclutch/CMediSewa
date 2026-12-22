@@ -46,10 +46,8 @@ Do this once, before the first clinic.
 ### A1. Sign in
 1. Open `<your-domain>/superadmin/login`.
 2. Enter your email and password.
-3. The first time, scan the QR code with an authenticator app (Google Authenticator, Microsoft
-   Authenticator, Authy). After that, every sign-in asks for the 6-digit code.
 
-> Use a long, unique password and keep the authenticator on a phone only you hold.
+> Use a long, unique password that you use nowhere else.
 
 ### A2. Platform settings (Super Admin → Settings)
 - **Support phone, WhatsApp, support email, office address:** these appear on the public
@@ -111,6 +109,10 @@ Clinics can register themselves at `<your-domain>/register` (if registrations ar
 - **Subscription:** extend it, or start a new period.
 - **Invoices:** issue an invoice to the clinic and **record a payment** (amount, date, reference).
 - **Clinic admin:** whether they've signed up yet; make a new invite link if needed.
+- **Staff:** everyone in the clinic. For anyone who has signed up, **Reset password** makes a
+  one-time link (works once, for 24 hours, shown only once). Send it by WhatsApp or SMS; they
+  open it and choose a new password, which signs them out everywhere else. Until they use it,
+  their old password keeps working.
 - **Registrations:** verify a staff member's professional registration (NMC, NPC, etc.) when the clinic has no second admin to do it.
 
 ### B4. Audit (Super Admin → Audit)
@@ -126,12 +128,10 @@ Only the clinic details and bill header are required before you can go live (plu
 ### C1. First sign-in
 1. Open the **setup link** from CMediSewa.
 2. **Choose a password** (at least 10 characters) and repeat it.
-3. **Set up your authenticator** (scan the QR code with Google Authenticator or similar) and
-   enter the 6-digit code.
-4. You land on the **Admin dashboard**. From now on sign in at `<your-domain>/login/<clinic-link>`.
+3. You land on the **Admin dashboard**. From now on sign in at `<your-domain>/login/<clinic-link>`.
 
-> Admins and doctors always use a password plus authenticator code. Important changes
-> (staff, roles, settings) ask you to confirm them again if it has been more than 5 minutes.
+> Everyone signs in with a password. Important changes
+> (staff, roles, settings, CSV downloads) ask you to confirm them again if it has been more than 5 minutes.
 
 ### C2. Settings (Setup → Settings) · *required*
 **Clinic details:** clinic name, registered name, PAN, registration number, phone, email,
@@ -153,7 +153,7 @@ province, district, municipality, ward, street/tole.
 | Cancel up to (hours before) | Latest a patient may cancel with their link |
 | **Charge the OPD fee** | At registration · After the consultation · Don't charge in the system |
 | **Staff PIN** | Allowed on trusted devices · Required on trusted devices · Off (password every time) |
-| Lock the screen after (minutes idle) | The "Still there?" lock. On untrusted devices it is never more than 15 minutes. |
+| Hide the screen after (minutes idle) | Blurs the screen until someone taps it. On untrusted devices it is never more than 15 minutes. |
 | PIN works for (hours after password) | How long a PIN keeps working before a password is needed again |
 | **Patients may leave part of a bill unpaid** + **Most a patient may owe (Rs.)** | Untick = every bill is paid in full. Tick it to allow dues, up to the limit per patient. |
 | Discount allowed without approval (%) | Bigger discounts need an admin |
@@ -188,7 +188,7 @@ Saving asks for your password if you haven't entered it recently.
 **Invite someone:**
 1. Enter the person's name, job title and **either an email or a username** (a username is for staff without email; they sign in on the clinic's own link).
 2. Choose their role(s) and press **Create invite link**.
-3. Send them the link (valid **7 days**). They choose a password; **doctors and admins** also set up an authenticator.
+3. Send them the link (valid **7 days**). They choose a password.
 4. If it expires, press **New invite link** next to their name.
 
 **Registrations (NMC, NPC, NHPC…):** add the registration number and expiry for each doctor,
@@ -345,7 +345,7 @@ back to the search for the next medicine. When done, **Enter in the empty search
 | **Billing** | Every bill; open, print, see returns and payments. |
 | **Expenses** | Record expenses (electricity, rent, salaries, transport…) paid in cash or online; reverse a mistake. |
 | **Finance** | Profit and loss for any period, money in and out, cash and bank balances, expenses by category, the nightly **books check**, opening cash and bank. |
-| **Reports** | Stock, batch history, expiry, sales register, item sales, purchase register, cash book. Each can be filtered by dates and store, and downloaded as a spreadsheet (**Download CSV**, asks for your authenticator code and is logged). |
+| **Reports** | Stock, batch history, expiry, sales register, item sales, purchase register, cash book. Each can be filtered by dates and store, and downloaded as a spreadsheet (**Download CSV**, asks for your password again after 5 minutes and is logged). |
 | **Audit log** | Who did what and when, including who opened patient records. |
 | **Notifications** | Prescriptions to dispense, stock needing attention, booking requests, leave notices. Turn on push for this device to get them when the app is closed. |
 
@@ -376,11 +376,13 @@ are recorded in the audit log, and you need the **manage patients** permission f
 ## 7. Part F: Signing in, PINs, trusted devices and security
 
 - **Sign-in address:** `<your-domain>/login/<clinic-link>`, the same for everyone in the clinic.
-- **Password** for everyone; **plus an authenticator code** for admins and doctors.
+- **Password** for everyone. A sign-in lasts **2 weeks**; after that the app asks for the
+  password again. Forgot it? CMediSewa can send a password reset link.
 - **PIN** (6 digits): set under **My PIN**. Works only on **trusted devices** and only for
   front-desk and counter work. Patient records and admin screens still ask for the password.
-- **Idle lock:** after the set minutes with no activity, a "Still there?" box covers and blurs
-  the screen with a 60-second countdown, then signs out. Press **I'm here** to continue.
+- **Idle lock:** after the set minutes with no activity the screen is blurred so patients'
+  details can't be read. Tap it or press any key to carry on. It doesn't sign you out: on a
+  shared computer, use **Sign out** before you leave.
 - **Offline:** a banner shows when the connection drops; work resumes when it's back.
 - **Install as an app:** in Chrome or Edge use **Install app**; on a phone use **Add to Home
   screen**. It opens like an app, with its own icon.

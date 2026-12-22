@@ -57,8 +57,8 @@ function RoleEditor({ role }: { role?: Role }) {
   );
 }
 
-// Viewing: Admin area + manage_staff. Every change here is staff.manage: password AND
-// authenticator, confirmed within the last 5 minutes (permissions.md §3).
+// Viewing: Admin area + manage_staff. Every change here is staff.manage: password
+// confirmed within the last 5 minutes (permissions.md §3).
 export default async function Staff() {
   const ctx = await requireTenant({ operation: "admin.area", permission: "manage_staff", allowPendingTenant: true, next: "/admin/staff" });
   const { staff, roles } = await listStaff(ctx.tenantId);
@@ -66,7 +66,7 @@ export default async function Staff() {
   const isAdmin = ctx.membershipRole === "tenant_admin";
   return (
     <>
-      <PageHeader title="Staff & roles" subtitle="Invite people, decide what each can do, and verify registration numbers. Changes ask you to confirm your password and authenticator if you haven't in the last 5 minutes." />
+      <PageHeader title="Staff & roles" subtitle="Invite people, decide what each can do, and verify registration numbers. Changes ask you to confirm your password if you haven't in the last 5 minutes." />
       <div className="space-y-6">
         <Panel title="Invite someone">
           <ActionForm action={inviteStaff} submitLabel="Create invite link">
@@ -84,7 +84,7 @@ export default async function Staff() {
                 <select name="profession" className={field}><option value="">No</option>{PROFESSIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
               <label className="block"><span className={label}>Registration number</span><input name="registration_no" className={field} /></label>
             </div>
-            <p className="text-sm text-ink-faint">You&apos;ll get a one-time link to send them (valid 7 days). Doctors and admins set up an authenticator app when they first sign in.</p>
+            <p className="text-sm text-ink-faint">You&apos;ll get a one-time link to send them (valid 7 days).</p>
           </ActionForm>
         </Panel>
 

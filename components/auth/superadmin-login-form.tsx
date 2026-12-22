@@ -8,10 +8,10 @@ import { authInput } from "./auth-frame";
 
 // Controlled submit + useTransition, with the redirect done on the client from the action's
 // result (HRestroSewa lesson: redirect detection via useActionState was unreliable).
-export function SuperAdminLoginForm({ denied }: { denied: boolean }) {
+export function SuperAdminLoginForm({ denied, expired = false }: { denied: boolean; expired?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(denied ? "This account does not have platform access." : null);
+  const [error, setError] = useState<string | null>(denied ? "This account does not have platform access." : expired ? "It has been 2 weeks since you signed in. Sign in again." : null);
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -39,8 +39,7 @@ export function SuperAdminLoginForm({ denied }: { denied: boolean }) {
         <input name="password" type="password" autoComplete="current-password" required className={authInput} />
       </label>
       {error ? <p role="alert" className="rounded-control bg-alert-tint px-3 py-2 text-sm text-alert">{error}</p> : null}
-      <Button type="submit" className="w-full" disabled={pending}>{pending ? "Signing in…" : "Continue"}</Button>
-      <p className="text-sm text-ink-faint">Next you&apos;ll be asked for the code from your authenticator app.</p>
+      <Button type="submit" className="w-full" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</Button>
     </form>
   );
 }
