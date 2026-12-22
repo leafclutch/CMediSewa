@@ -32,7 +32,6 @@ export function AcceptInviteForm({ token, email }: { token: string; email: strin
         <input name="confirm" type="password" minLength={10} required autoComplete="new-password" className={authInput} /></label>
       {error ? <p role="alert" className="rounded-control bg-alert-tint px-3 py-2 text-sm text-alert">{error}</p> : null}
       <Button type="submit" className="w-full" disabled={pending}>{pending ? "Setting up…" : "Create my account"}</Button>
-      <p className="text-sm text-ink-faint">Next you&apos;ll set up an authenticator app. Clinic admins need it to sign in.</p>
     </form>
   );
 }

@@ -5,7 +5,7 @@ import { requireSuperAdmin } from "@/lib/auth/guards";
 export const metadata: Metadata = { title: { default: "Platform", template: "%s · Platform · CMediSewa" } };
 export const dynamic = "force-dynamic";
 
-// L1 authority: session + active platform_admins row + aal2 (password + authenticator code).
+// L1 authority: session (email + password) + active platform_admins row.
 // Each page also calls requireSuperAdmin(): layouts do not re-run on client navigation.
 export default async function SuperAdminLayout({ children }: { children: React.ReactNode }) {
   const { admin } = await requireSuperAdmin();

@@ -10,7 +10,7 @@ function env(name: string): string {
 
 /**
  * Supabase client bound to the signed-in person's session cookies (publishable key).
- * Used for AUTH ONLY: sign-in, MFA, sign-out, reading claims. Data access goes through
+ * Used for AUTH ONLY: sign-in, sign-out, reading claims. Data access goes through
  * the service client, because the browser roles hold no table grants (D-04).
  */
 export async function createSessionClient() {

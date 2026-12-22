@@ -9,7 +9,7 @@ import { getAuthIdentity } from "@/lib/auth/current-user";
 import { getTenantContext, homeFor, requireTenant, staffLoginPath } from "@/lib/auth/context";
 import { hmac, newToken, DEVICE_COOKIE, LAST_TENANT_COOKIE } from "@/lib/auth/hmac";
 import { sessionIdOf, clientIp, writeAssurance, safeNext } from "@/lib/auth/session";
-import { mfaRequired, pinProblem } from "@/lib/permissions";
+import { pinProblem } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 
 export type ActionResult = { ok: true; redirectTo: string } | { ok: false; error: string };
@@ -100,49 +100,7 @@ export async function signInStaff(input: { login: string; password: string; slug
   const { data: t } = await db.from("tenants").select("slug").eq("id", ctx.tenant_id).single<{ slug: string }>();
   if (t) await rememberTenant(t.slug);
 
-  if (mfaRequired({ membershipRole: ctx.membership_role, professions: ctx.professions })) return { ok: true, redirectTo: "/login/mfa" };
   return { ok: true, redirectTo: homeFor({ membershipRole: ctx.membership_role, roles: ctx.roles, level: "A2" }) };
-}
-
-// ── MFA for clinic admins and doctors (P-11) ──────────────────────────────────
-export type MfaState =
-  | { mode: "verify"; factorId: string }
-  | { mode: "enroll"; factorId: string; qrCode: string; secret: string };
-
-export async function prepareStaffMfa(): Promise<MfaState | { error: string }> {
-  const ctx = await getTenantContext();
-  if (!ctx) redirect(await staffLoginPath());
-  const supabase = await createSessionClient();
-  const { data: factors, error } = await supabase.auth.mfa.listFactors();
-  if (error) return { error: "Could not load your authenticator settings. Try again." };
-  const verified = factors.totp.find((f) => f.status === "verified");
-  if (verified) return { mode: "verify", factorId: verified.id };
-  for (const f of factors.all.filter((f) => f.factor_type === "totp" && f.status !== "verified")) {
-    await supabase.auth.mfa.unenroll({ factorId: f.id });
-  }
-  const { data, error: enrollError } = await supabase.auth.mfa.enroll({
-    factorType: "totp", friendlyName: `${ctx.tenantName} ${new Date().toISOString().slice(0, 10)}`, issuer: "CMediSewa",
-  });
-  if (enrollError || !data) return { error: "Could not start authenticator setup. Try again." };
-  return { mode: "enroll", factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
-}
-
-export async function verifyStaffMfa(input: { factorId: string; code: string; enrolling: boolean }): Promise<ActionResult> {
-  const ctx = await getTenantContext();
-  if (!ctx || !ctx.identity.sessionId) return { ok: false, error: "Your session ended. Sign in again." };
-  const code = String(input.code ?? "").replace(/\s+/g, "");
-  if (!/^\d{6}$/.test(code)) return { ok: false, error: "Enter the 6-digit code from your authenticator app." };
-  const supabase = await createSessionClient();
-  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: input.factorId, code });
-  if (error) {
-    await audit({ tenantId: ctx.tenantId, actorKind: "member", actorId: ctx.memberId, action: "auth.staff_mfa", outcome: "denied", reason: "bad_code" });
-    return { ok: false, error: "That code didn't match. Check the time on your phone and try the newest code." };
-  }
-  await writeAssurance({ sessionId: ctx.identity.sessionId, authUserId: ctx.identity.id, tenantId: ctx.tenantId, memberId: ctx.memberId,
-    level: "A3", method: "mfa", deviceId: ctx.deviceId, passwordAuthAt: ctx.passwordAuthAt ?? new Date(), reauthAt: new Date() });
-  await audit({ tenantId: ctx.tenantId, actorKind: "member", actorId: ctx.memberId, sessionLevel: "A3",
-    action: input.enrolling ? "auth.staff_mfa_enrolled" : "auth.staff_mfa", outcome: "success" });
-  return { ok: true, redirectTo: homeFor({ membershipRole: ctx.membershipRole, roles: ctx.roles, level: "A3" }) };
 }
 
 // ── L4: clinic link + PIN on a trusted device ─────────────────────────────────
@@ -216,12 +174,10 @@ export async function stepUpPassword(input: { password: string; next?: string })
   await probe.auth.signOut({ scope: "local" });
   await db.rpc("record_login_attempt", { p_login_hash: loginHash, p_success: true, p_ip: await clientIp() });
 
-  const level = ctx.identity.aal === "aal2" ? "A3" : "A2";
+  const level = "A2";
   await writeAssurance({ sessionId: ctx.identity.sessionId, authUserId: ctx.identity.id, tenantId: ctx.tenantId, memberId: ctx.memberId,
-    level, method: level === "A3" ? "mfa" : "password", deviceId: ctx.deviceId, passwordAuthAt: new Date(), reauthAt: new Date() });
+    level, method: "password", deviceId: ctx.deviceId, passwordAuthAt: new Date(), reauthAt: new Date() });
   await audit({ tenantId: ctx.tenantId, actorKind: "member", actorId: ctx.memberId, sessionLevel: level, action: "auth.step_up", outcome: "success" });
-  // Someone who must use 2FA finishes at the MFA step before reaching A2+ pages.
-  if (ctx.mfaRequired && ctx.identity.aal !== "aal2") return { ok: true, redirectTo: "/login/mfa" };
   return { ok: true, redirectTo: safeNext(input.next, homeFor({ ...ctx, level })) };
 }
 
@@ -236,7 +192,7 @@ export async function setMyPin(input: { pin: string }): Promise<{ ok: true } | {
   return { ok: true };
 }
 
-// ── Trusted devices (admin, A3 or recent re-auth: permissions.md §3) ───────────
+// ── Trusted devices (admin, password re-auth within 5 minutes: permissions.md §3) ───────────
 export async function trustThisDevice(input: { name: string }): Promise<{ ok: true } | { ok: false; error: string }> {
   const ctx = await requireTenant({ operation: "devices.manage", permission: "manage_staff", next: "/admin/devices" });
   const name = String(input.name ?? "").trim();

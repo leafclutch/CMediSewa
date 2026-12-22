@@ -3,7 +3,8 @@ import { cache } from "react";
 import { createSessionClient } from "@/lib/supabase/server";
 import { serviceClient } from "@/lib/supabase/service";
 
-export type AuthIdentity = { id: string; email: string | null; aal: "aal1" | "aal2"; sessionId: string | null };
+/** authAt: when this session was signed in (latest "amr" entry of the JWT), if known. */
+export type AuthIdentity = { id: string; email: string | null; aal: "aal1" | "aal2"; sessionId: string | null; authAt: Date | null };
 
 /**
  * Who is asking, resolved once per request (React cache).
@@ -28,8 +29,15 @@ export const getAuthIdentity = cache(async (): Promise<AuthIdentity | null> => {
     email: (c.email as string | undefined) ?? null,
     aal: c.aal === "aal2" ? "aal2" : "aal1",
     sessionId: (c.session_id as string | undefined) ?? null,
+    authAt: authTime(c.amr),
   };
 });
+
+function authTime(amr: unknown): Date | null {
+  if (!Array.isArray(amr)) return null;
+  const ts = amr.map((e) => Number((e as { timestamp?: unknown })?.timestamp)).filter((n) => Number.isFinite(n) && n > 0);
+  return ts.length ? new Date(Math.max(...ts) * 1000) : null;
+}
 
 export type PlatformAdmin = { id: string; displayName: string };
 

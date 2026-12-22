@@ -83,7 +83,7 @@ export default async function Settings() {
               <fieldset className="grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
                 <legend className="mb-2 pt-2 font-medium">Sign-in on shared counters</legend>
                 <Choice name="pin_policy" title="Staff PIN" value={s.pin_policy} options={[["allowed", "Allowed on trusted devices"], ["required", "Required on trusted devices"], ["off", "Off (password every time)"]]} />
-                <Text name="idle_lock_minutes" title="Lock the screen after (minutes idle)" value={s.idle_lock_minutes} type="number" min={1} max={240} />
+                <Text name="idle_lock_minutes" title="Hide the screen after (minutes idle)" value={s.idle_lock_minutes} type="number" min={1} max={240} />
                 <Text name="shift_window_hours" title="PIN works for (hours after password)" value={s.shift_window_hours} type="number" min={1} max={24} />
               </fieldset>
               <fieldset className="grid gap-3 border-t border-line pt-4 sm:grid-cols-3">

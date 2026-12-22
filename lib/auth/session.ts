@@ -19,7 +19,12 @@ export async function clientIp(): Promise<string | null> {
   return ip && /^[0-9a-f:.]+$/i.test(ip) ? ip : null;
 }
 
-/** Record (or raise) the assurance of a session. Server code only (D-27). */
+/** How long a sign-in lasts (D-163): 14 days from the last time the password (or PIN) was
+ *  entered. After that the person is asked for their password again on the same session. */
+export const SESSION_DAYS = 14;
+export const SESSION_MS = SESSION_DAYS * 24 * 3600 * 1000;
+
+/** Record (or raise) the assurance of a session, valid SESSION_DAYS from now. Server code only (D-27). */
 export async function writeAssurance(row: {
   sessionId: string; authUserId: string; tenantId: string | null; memberId: string | null;
   level: AssuranceLevel; method: "pin" | "password" | "mfa"; deviceId?: string | null;
@@ -35,6 +40,7 @@ export async function writeAssurance(row: {
     device_id: row.deviceId ?? null,
     password_auth_at: row.passwordAuthAt?.toISOString() ?? null,
     reauth_at: row.reauthAt?.toISOString() ?? null,
+    expires_at: new Date(Date.now() + SESSION_MS).toISOString(),
   }, { onConflict: "session_id" });
   if (error) throw new Error(`session_assurance write failed: ${error.code ?? ""} ${error.message}`);
 }

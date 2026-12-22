@@ -4,14 +4,13 @@ import { serviceClient } from "@/lib/supabase/service";
 import { createSessionClient } from "@/lib/supabase/server";
 import { hmac } from "@/lib/auth/hmac";
 import { sessionIdOf, writeAssurance } from "@/lib/auth/session";
-import { mfaRequired } from "@/lib/permissions";
 
 export type InviteResult = { ok: true; redirectTo: string } | { ok: false; error: string };
 
 /**
  * Accept a one-time invite (W-01 §5): create the person's auth account with the password they
  * chose, link it to the invited member in ONE database step, sign them in, and send them to
- * the authenticator step (clinic admins must use 2FA, P-11). If linking fails, the just-created
+ * their area (admins to Admin). If linking fails, the just-created
  * auth account is deleted again, so no orphan is left behind.
  */
 export async function acceptInvite(input: { token: string; password: string; confirm: string }): Promise<InviteResult> {
@@ -49,8 +48,5 @@ export async function acceptInvite(input: { token: string; password: string; con
       level: "A2", method: "password", passwordAuthAt: new Date(), reauthAt: new Date() });
   }
   const { data: m } = await db.from("tenant_members").select("membership_role").eq("id", linked.member_id).single<{ membership_role: string }>();
-  const { data: creds } = await db.from("member_credentials").select("profession").eq("member_id", linked.member_id);
-  const professions = (creds ?? []).map((c: { profession: string }) => c.profession);
-  if (mfaRequired({ membershipRole: m?.membership_role ?? "", professions })) return { ok: true, redirectTo: "/login/mfa" };
-  return { ok: true, redirectTo: "/employee" };
+  return { ok: true, redirectTo: m?.membership_role === "tenant_admin" ? "/admin" : "/employee" };
 }

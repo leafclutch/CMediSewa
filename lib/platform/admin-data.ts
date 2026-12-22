@@ -46,9 +46,10 @@ export async function getTenantDetail(id: string) {
     db.from("tenant_members").select("id", { count: "exact", head: true }).eq("tenant_id", id).eq("is_active", true),
     // Registrations (for P-30 verification): staff names and council numbers only.
     db.from("member_credentials").select("id, member_id, profession, council, registration_no, verified_at").eq("tenant_id", id).order("created_at"),
-    db.from("tenant_members").select("id, display_name").eq("tenant_id", id),
+    // Staff list for password reset links (D-163): name, sign-in and status only.
+    db.from("tenant_members").select("id, display_name, email, username, membership_role, auth_user_id, is_active").eq("tenant_id", id).is("deleted_at", null).order("display_name"),
   ]);
-  const memberNames = (must(names, "names") as { id: string; display_name: string }[]);
+  const memberNames = (must(names, "names") as { id: string; display_name: string; email: string | null; username: string | null; membership_role: string; auth_user_id: string | null; is_active: boolean }[]);
   const pays = must(payments, "payments") as { invoice_id: string; amount_npr: number }[];
   const inv = (must(invoices, "invoices") as { id: string; amount_npr: number }[]).map((i) => {
     const paid = pays.filter((p) => p.invoice_id === i.id).reduce((s, p) => s + Number(p.amount_npr), 0);
@@ -61,6 +62,7 @@ export async function getTenantDetail(id: string) {
     admins: must(members, "members") as { id: string; display_name: string; email: string | null; auth_user_id: string | null; is_active: boolean }[],
     credentials: (must(creds, "credentials") as { id: string; member_id: string; profession: string; council: string; registration_no: string; verified_at: string | null }[])
       .map((c) => ({ ...c, member_name: memberNames.find((m) => m.id === c.member_id)?.display_name ?? "?" })),
+    staff: memberNames,
     invites: must(invites, "invites") as { member_id: string; expires_at: string; used_at: string | null; revoked_at: string | null }[],
   };
 }
