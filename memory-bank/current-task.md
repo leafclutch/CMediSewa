@@ -11,7 +11,7 @@ Read this section first in every new conversation, then `decisions.md` (latest D
   with automatic counter/storage provisioning (**Optic Store** for optical-only; **Pharmacy** + **Optic
   Storage** for `both`), 1-click lens power range generator, quick-fill opening stock by product,
   optional expiry tracking, non-batch lot merging, and identical sales/billing/purchasing/finance.
-  **72 migrations** (last `20261223120000_backfill_optical_stores.sql`, applied to dev), decisions up to D-165.
+  **73 migrations** (last `20261223130000_reload_pgrst_schema.sql`, applied to dev; `migrate.mjs up` now notifies PostgREST to reload schema cache on self-hosted prod), decisions up to D-165.
 - **Previous (2026-12-22):** D-162 no authenticator code for anyone (password only); D-163 sign-in
   lasts 14 days, idle lock only blurs, Super Admin password reset links.
 - Phase 0 (backend B0–B9) and Phase 1 (screens U1–U8) are **complete and committed**.

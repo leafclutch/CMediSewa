@@ -239,8 +239,15 @@ export async function setTenantStockMode(fd: FormData): Promise<FormResult> {
   if (!["pharmacy", "optical", "both"].includes(mode)) return { ok: false, error: "Choose a stock mode." };
   const db = serviceClient();
   const { error } = await db.from("tenant_settings").update({ stock_mode: mode }).eq("tenant_id", tenantId);
-  if (error) return { ok: false, error: "Could not save stock mode." };
-  await db.rpc("sync_stock_mode_stores", { p_tenant: tenantId });
+  if (error) {
+    console.error("[setTenantStockMode]", error.code, error.message);
+    if (error.code === "PGRST204" || error.code === "42703") {
+      return { ok: false, error: "Database schema is out of date or PostgREST cache needs reload (run migrations / reload PostgREST)." };
+    }
+    return { ok: false, error: `Could not save stock mode (${error.code ?? "db error"}).` };
+  }
+  const { error: syncErr } = await db.rpc("sync_stock_mode_stores", { p_tenant: tenantId });
+  if (syncErr) console.error("[setTenantStockMode sync]", syncErr.code, syncErr.message);
   revalidatePath(`/superadmin/tenants/${tenantId}`);
   return { ok: true, message: "Stock mode updated." };
 }
