@@ -198,12 +198,13 @@ export type CreateClinicResult =
  *  at the clinic's own link and adds staff. The link is shown only in this response. */
 export async function createClinic(input: {
   name: string; slug: string; ownerName: string; ownerEmail: string; phone: string; district?: string; municipality?: string; pan?: string;
-  planId: string; startsOn: string; periodDays: number; source: string;
+  planId: string; startsOn: string; periodDays: number; source: string; stockMode?: string;
 }): Promise<CreateClinicResult> {
   const { admin } = await requireSuperAdmin();
   const name = String(input.name ?? "").trim(), slug = String(input.slug ?? "").trim().toLowerCase();
   const ownerName = String(input.ownerName ?? "").trim(), email = String(input.ownerEmail ?? "").trim().toLowerCase(), phone = String(input.phone ?? "").trim();
   const days = Number(input.periodDays);
+  const stockMode = ["pharmacy", "optical", "both"].includes(String(input.stockMode ?? "")) ? String(input.stockMode) : "pharmacy";
   if (name.length < 2) return { ok: false, error: "Enter the clinic's name." };
   if (!/^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/.test(slug)) return { ok: false, error: "Clinic link: lowercase letters, numbers and hyphens (2–50)." };
   if (ownerName.length < 2) return { ok: false, error: "Enter the clinic admin's name." };
@@ -213,16 +214,35 @@ export async function createClinic(input: {
   if (!["trial", "paid", "complimentary"].includes(input.source)) return { ok: false, error: "Choose trial, paid or complimentary." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startsOn)) return { ok: false, error: "Choose the start date." };
   const token = newToken();
-  const { data, error } = await serviceClient().rpc("create_tenant_direct", {
+  const db = serviceClient();
+  const { data, error } = await db.rpc("create_tenant_direct", {
     p_business_name: name, p_slug: slug, p_owner_name: ownerName, p_owner_email: email, p_phone: phone, p_district: input.district ?? "",
     p_municipality: input.municipality ?? "", p_pan: input.pan ?? "", p_plan: input.planId, p_starts_on: input.startsOn, p_period_days: days,
     p_source: input.source, p_invite_token_hash: hmac("invite", token), p_by: admin.id,
   }).single<{ tenant_id: string; member_id: string }>();
   if (error || !data) return { ok: false, error: friendly(error) };
+  if (stockMode !== "pharmacy") {
+    await db.from("tenant_settings").update({ stock_mode: stockMode }).eq("tenant_id", data.tenant_id);
+  }
   revalidatePath("/superadmin");
   revalidatePath("/superadmin/tenants");
   const setupLink = await inviteLink(token);
   return { ok: true, tenantId: data.tenant_id, slug, setupLink, signInLink: setupLink.replace(/\/invite\/.*$/, `/login/${slug}`) };
+}
+
+/** Super Admin: switch a tenant's stock mode (pharmacy, glass/optical shop, or both). */
+export async function setTenantStockMode(fd: FormData): Promise<FormResult> {
+  await requireSuperAdmin();
+  const tenantId = s(fd, "tenant_id");
+  const mode = s(fd, "stock_mode");
+  if (!/^[0-9a-f-]{36}$/.test(tenantId)) return { ok: false, error: "Clinic not found." };
+  if (!["pharmacy", "optical", "both"].includes(mode)) return { ok: false, error: "Choose a stock mode." };
+  const db = serviceClient();
+  const { error } = await db.from("tenant_settings").update({ stock_mode: mode }).eq("tenant_id", tenantId);
+  if (error) return { ok: false, error: "Could not save stock mode." };
+  await db.rpc("sync_stock_mode_stores", { p_tenant: tenantId });
+  revalidatePath(`/superadmin/tenants/${tenantId}`);
+  return { ok: true, message: "Stock mode updated." };
 }
 
 // ── platform settings (U2) ─────────────────────────────────────────────────────

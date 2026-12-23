@@ -5,9 +5,15 @@ Read this section first in every new conversation, then `decisions.md` (latest D
 `pilot-checklist.md`.
 
 **Where we are**
-- **Latest (2026-12-22):** D-162 no authenticator code for anyone (password only); D-163 sign-in
-  lasts 14 days, idle lock only blurs, Super Admin password reset links. 69 migrations (last
-  `20261222100000_password_resets.sql`, applied to dev), decisions up to D-163.
+- **Latest (2026-12-23):** D-164/D-165 Optical / Glass shop stock module (`tenant_settings.stock_mode`:
+  `pharmacy` | `optical` | `both`), structured as **Category → Company → Glasses/Lens → Frames/Power
+  variants** (`optical_products` + `optical_variant_details` 1:1 with `inventory_items`, `save_optical_product`),
+  with automatic counter/storage provisioning (**Optic Store** for optical-only; **Pharmacy** + **Optic
+  Storage** for `both`), 1-click lens power range generator, quick-fill opening stock by product,
+  optional expiry tracking, non-batch lot merging, and identical sales/billing/purchasing/finance.
+  **72 migrations** (last `20261223120000_backfill_optical_stores.sql`, applied to dev), decisions up to D-165.
+- **Previous (2026-12-22):** D-162 no authenticator code for anyone (password only); D-163 sign-in
+  lasts 14 days, idle lock only blurs, Super Admin password reset links.
 - Phase 0 (backend B0–B9) and Phase 1 (screens U1–U8) are **complete and committed**.
 - Phase 2: M-37 patient merge, M-52 patient advances, M-51 bulk recall committed.
 - **Pharmacy track (owner, D-142): complete.** Steps 1–4 committed (D-141, D-143, D-144, D-145);
@@ -30,7 +36,13 @@ documents, subdomains. **Dropped to Future:** SMS M-32 (D-136), controlled-drug 
 cashier shifts M-47 (D-137), advanced barcodes M-49 (D-146). Controlled/narcotic items stay blocked from sale.
 
 **Database and data**
-- Only a **development** database exists (`.env.local`); no production DB yet (pilot checklist §2).
+- **Production (found 2026-12-22):** Coolify at the owner's VPS, project "CMediSewa", app "CMediSewa Web"
+  → https://cmedisewa.leafclutch.com.np, built from **leafclutch/cmedisewa** `main` (owner merges PRs from
+  sanjib001/CMediSewa; sanjib001 can't push there). Database: `cmedisewa` inside the **Shared Supabase**
+  service (shared Postgres, internal network only; not reachable from this PC). **Migrations run
+  automatically** as the app's Coolify *post-deployment* command (writes a temp env file from the app's
+  own SUPABASE_DB_URL, runs migrate status + up --prod --yes; pre-deployment would run in the OLD
+  container). All **69** applied on 2026-12-22. Dev database: `.env.local`.
 - It holds two clinics: `arogya-demo` (seeded with one realistic day for demos; staff sign-ins in
   gitignored `scripts/dev-users.local.json`) and the owner's own `sanjib` (real use: don't touch);
   one real Super Admin. All test clinics were purged.
@@ -77,6 +89,8 @@ cashier shifts M-47 (D-137), advanced barcodes M-49 (D-146). Controlled/narcotic
 | Checks | DB **139/139** · posture ✓ · **E2E 319/319 on a production build** (one run hit a one-off DB statement timeout in the advance step; the rerun passed) · typecheck/lint/build ✓ · test clinics purged |
 | Fixed (owner: "unable to add a purchase", sanjib) | the DB posts a bill for that clinic fine (checked in a rolled-back transaction); the bill form was the problem: item search matched only the brand name and showed nothing when there was no match, the Post button was greyed out without saying why, and a medicine line without a batch failed with "Something went wrong". Now: search by name, generic or code, a "No item matches… Add it in Medicines" hint, Post explains what is missing (bill no., items, qty, rate, batch, expiry per line), and the batch error is worded. New browser check of the whole form: **E2E 326/326** |
 | Fixed (owner: "pay in cash and online don't seem to work") | the DB recorded them correctly; the form only changed one small "On credit" figure. Now: "Paying the vendor now?" with Cash now / Online now / Online via, Pay all in cash / Pay all online / All on credit, "Paid now" lines in the summary, a warning (and a block) when more is paid than the bill, and the form total uses the same per-line rounding as post_purchase_invoice so Pay all matches to the paisa. Browser check: full cash with VAT + bill discount, and part cash + part online + credit: **E2E 331/331** |
+| Added (owner, D-165, 2026-12-23: "optic store for optical-only; 2 counters Optic Storage + Pharmacy for both") | Migration **0071** (`20261223110000_optical_stores.sql`, applied to dev): `stores.kind` gains `'optical'`; `sync_stock_mode_stores()` + `AFTER UPDATE OF stock_mode` trigger on `tenant_settings` auto-creates **Optic Store** (deactivating unused Pharmacy) for `optical` mode, or keeps both **Pharmacy** + **Optic Storage** active for `both` mode; `go_live_blockers()` accepts an active `optical` store. Admin → Stock & Employee counter auto-switch view/labels per store (one-click `Pharmacy \| Optic Storage` switcher on counter; `Receive into` in Purchases adapts form mode per store). Posture ✓ · DB **148/148** (4/4 in `optical-stock.test.mjs`) · typecheck/lint/build ✓ · headless Chrome E2E (Optic Store + Both mode switcher + 390 px) ✓ · test clinic cleaned up |
+| Added (owner, D-164, 2026-12-23: "expand for glass shop: category, company, glasses/lens, frames/power as variants") | `tenant_settings.stock_mode` (`pharmacy` \| `optical` \| `both`, default `pharmacy`) in Super Admin (create + clinic detail) and Admin → Settings; migration **0070** (`20261223100000_optical_stock.sql`, applied to dev): `optical_products`, `optical_variant_details` (1:1 with `inventory_items`), `save_optical_product()`, optical item types + opt-in `track_expiry` (for contact lenses/solutions), `NA` lot merging on repeat purchases; optical catalogue & product-variant form with 1-click lens power range generator (`/admin/medicines/optical/new`, `[id]`); Shop stock grouped by Category · Company · Glasses/Lens · Frame/Power + quick-fill opening stock by product; purchase bill, counter & printed bill hide `Batch NA` for non-expiry items while keeping Return items, holds, finance & reports identical. Posture ✓ · unit **18/18** · DB **147/147** (3 new in `tests/db/optical-stock.test.mjs`) · typecheck/lint/build ✓ · headless Chrome optical E2E + 390 px responsive check ✓ · test clinics cleaned up |
 | Added (owner, D-163, 2026-12-22: "session 2 weeks; pw reset at Super Admin") | sign-in lasts **14 days** (then the password again, same session; Super Admin signs in again); **idle lock only blurs** (owner's choice), no sign-out; **Super Admin → clinic → Staff → Reset password**: one-time 24 h link /reset/<token>, ends their other sign-ins. Migration **0069** applied to dev; fresh replay of 69 + posture ✓; DB **144/144** (new tests/db/password-resets.test.mjs); unit 18/18; typecheck/lint/build ✓; **E2E all passed** (new D-163 block: expiry, step-up renews, Super Admin password-only sign-in, reset link end to end); idle blur checked in headless Chrome. Guide + PDF updated. Note: .local-tools/e2e-ui-body.mjs is a stale fragment (old scratchpad path), not run by e2e-pilot |
 | Removed (owner, D-162, 2026-12-22: "remove the authenticator code for login") | no 2FA step for anyone (clinic admins, doctors, Super Admin): password only. Staff / devices / CSV export ask for the password again after 5 minutes. Guide updated (A1, C1, C4, E reports, F); rebuild the PDF. E2E: code step replaced by "lands in its area" checks, CSV check now expects a fresh password session to download; **all checks passed** on a production build; unit 18/18, typecheck/lint/build ✓ |
 | Added (owner, D-161: "logo while loading, same as HRestroSewa") | one mark in code (lib/pwa/mark.ts) → app icons (/pwa-icon/*, now sharp-rendered from it), 28 iOS launch images (public/splash, scripts/generate-pwa-assets.mjs, lib/pwa/apple-splash.ts → metadata.appleWebApp.startupImage), manifest background = canvas #f5f8f7 for Android's launch screen; in the installed app a launch screen (components/pwa/launch-screen.tsx) keeps the logo + spinner up until the first screen is ready, then fades: once per launch, never in a tab, CSS safety hide at 8 s. E2E 382/382 |

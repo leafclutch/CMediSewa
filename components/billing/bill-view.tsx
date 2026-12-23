@@ -95,14 +95,14 @@ export function BillView({ b, back, canCollect, canReturn, canVoid }: {
         <footer className="bill-foot">
           {!thermal ? <div className="bill-sign"><span>Received by</span><span>For {b.profile.name}</span></div> : null}
           {b.profile.footer ? <p>{b.profile.footer}</p> : null}
-          <p>Issued by {b.by}. Thank you, get well soon.</p>
+          <p>Issued by {b.by}. {b.stockMode === "optical" ? "Thank you for your visit." : "Thank you, get well soon."}</p>
         </footer>
       </article>
 
       {b.status === "issued" ? (
         <div className="mx-auto mt-6 max-w-xl space-y-5 print:hidden">
           {canCollect && b.outstanding > 0 && b.patient_id ? <Panel title={`Still owed: Rs. ${n2(b.outstanding)}`}><p className="mb-3 text-sm text-ink-soft">Payments clear this patient&apos;s oldest bill first.</p><CollectDues key={b.outstanding} patientId={b.patient_id} owed={b.outstanding} /></Panel> : null}
-          {canReturn && b.lines.some((l) => l.lots) ? <Panel title="Return items"><p className="mb-3 text-sm text-ink-soft">Take back medicines from this bill, batch by batch, and refund or reduce what&apos;s owed.</p>
+          {canReturn && b.hasStockLines ? <Panel title="Return items"><p className="mb-3 text-sm text-ink-soft">Take back items from this bill and refund or reduce what&apos;s owed.</p>
             <Link href={`/employee/pharmacy/bills/${b.id}/return`} className="rounded-control border border-line-strong px-4 py-2">Return items</Link></Panel> : null}
           {canVoid && b.same_day && !b.returns.length ? <Panel title="Void this bill"><VoidBill id={b.id} /></Panel> : null}
         </div>

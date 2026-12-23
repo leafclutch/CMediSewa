@@ -59,7 +59,7 @@ export function CreateClinicForm({ plans, today }: { plans: { id: string; name: 
       start(async () => {
         const r = await createClinic({
           name, slug, ownerName: f.owner_name ?? "", ownerEmail: f.owner_email ?? "", phone: f.phone ?? "", district: f.district, municipality: f.municipality, pan: f.pan,
-          planId: f.plan_id ?? "", startsOn: f.starts_on ?? today, periodDays: Number(f.period_days), source,
+          planId: f.plan_id ?? "", startsOn: f.starts_on ?? today, periodDays: Number(f.period_days), source, stockMode: f.stock_mode ?? "pharmacy",
         });
         if (r.ok) setResult(r); else setError(r.error);
       });
@@ -78,6 +78,13 @@ export function CreateClinicForm({ plans, today }: { plans: { id: string; name: 
         <label className="block"><span className={lbl}>PAN (optional)</span><input name="pan" inputMode="numeric" pattern="\d{9}" className={field} /></label>
         <label className="block"><span className={lbl}>District</span><input name="district" className={field} /></label>
         <label className="block"><span className={lbl}>Municipality</span><input name="municipality" className={field} /></label>
+        <label className="block sm:col-span-2"><span className={lbl}>Shop stock mode</span>
+          <select name="stock_mode" defaultValue="pharmacy" className={field}>
+            <option value="pharmacy">Pharmacy (medicines)</option>
+            <option value="optical">Glass / optical shop (Optic Store counter)</option>
+            <option value="both">Both (Pharmacy + Optic Storage counters)</option>
+          </select>
+        </label>
       </section>
 
       <section className="grid gap-3 rounded-panel border border-line bg-surface p-5 sm:grid-cols-2">

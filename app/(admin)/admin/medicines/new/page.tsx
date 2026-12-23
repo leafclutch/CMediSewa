@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { requireTenant } from "@/lib/auth/context";
 import { masterLists } from "@/lib/inventory/data";
 import { ItemForm } from "@/components/inventory/item-form";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function NewItem() {
   const ctx = await requireTenant({ operation: "admin.area", permission: "manage_items", allowPendingTenant: true, next: "/admin/medicines/new" });
+  if (ctx.stockMode === "optical") redirect("/admin/medicines/optical/new");
   return (
     <>
       <PageHeader title="Add item" subtitle="A medicine or anything else the clinic stocks. Batches, expiry and prices are entered when stock arrives." />

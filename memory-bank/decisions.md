@@ -1430,6 +1430,41 @@ forms for Enter, anything under [data-kbd="off"]. Boxes inside a closed <details
   doctor via #book-<id>), "No OPD today" names the next OPD day; each doctor's week as a Sun–Sat
   strip with today outlined; services and prices; Visit us; a Call / Book bar pinned on phones.
   Fixed: the booking form's fieldsets widened the page on phones (min-w-0).
+- **Optic Store & Optic Storage counters (D-165, owner 2026-12-23: "for a only glass/lens shop add
+  a counter as optic store. and if a clinic has both then it has 2 storage/counter as optic storage
+  and pharmacy", migration 0071):**
+  `stores.kind` adds `'optical'`. `sync_stock_mode_stores(tenant)` (and an `AFTER UPDATE OF
+  stock_mode` trigger on `tenant_settings`) automatically aligns selling/receiving stores whenever a
+  tenant is created as or switched to:
+  - `optical` → active **Optic Store** (`code = 'OPTIC'`, `kind = 'optical'`), unused default
+    `Pharmacy` deactivated; `go_live_blockers()` accepts `kind in ('pharmacy', 'optical')`.
+  - `both` → two active counters/storages: **Pharmacy** (`kind = 'pharmacy'`) and **Optic Storage**
+    (`kind = 'optical'`), plus Quarantine.
+  - `pharmacy` → **Pharmacy** active, unused optical store deactivated (stores with history are
+    never deactivated or deleted).
+  Admin → Stock, Purchase entry (`Receive into`), and the Employee counter (with one-click
+  `Pharmacy | Optic Storage` switcher buttons) adapt automatically to the selected store's kind.
+- **Optical / Glass shop stock module (D-164, owner 2026-12-23: "expand for glass shop: category,
+  company, glasses/lens, frames/power as variants", migration 0070):**
+  (1) **Tenant stock mode (`tenant_settings.stock_mode`):** `pharmacy` (default, existing clinics
+  untouched), `optical` (clean optical labels — Shop & stock, Products, Shop counter, hides Dispense
+  tab and medicine-only fields), or `both` (medicines + glasses & lenses with a view switcher).
+  Returned inside `resolve_request_context()`, editable in Super Admin (Add clinic + Clinic detail)
+  and Admin → Settings.
+  (2) **Parent product + variant-as-`inventory_items`:** `optical_products` holds Category
+  (`item_categories`), Company (`manufacturers`), Type (`glasses` | `lens` | `accessory`), Model
+  name, unit (`pcs` / `pair` / `box`), and opt-in `track_expiry` (off by default for frames &
+  lenses; turn on for contact lenses / solutions). Each Frame or Power variant is a real
+  `inventory_items` row (`optical_frame` / `optical_lens` / `optical_accessory`) paired 1:1 with
+  `optical_variant_details` and written atomically via `save_optical_product()`. Because every
+  variant is a real item, the entire sales counter, billing, holds, returns, voids, purchasing,
+  vendor payables, stock ledger, finance journal, P&L and reports work unchanged.
+  (3) **No batch/expiry noise for frames & optical lenses:** `post_purchase_invoice` extends D-152
+  so repeat purchases of non-batch (`NA`, null expiry) items from the same vendor at the same cost,
+  MRP and sale price merge into one lot. Opening stock (with a quick-fill-by-product loader),
+  Found stock, Purchase bill, Shop stock, Counter and BillView hide Batch/Expiry (`Batch NA`) when
+  not applicable, while keeping Return items enabled (`BillDetail.hasStockLines`). Optical lens
+  editor includes a 1-click power range generator (e.g. `-0.25` to `-4.00` in `0.25` steps).
 - **Two-week sign-in, blur-only idle lock, Super Admin reset links (D-163, owner 2026-12-22:
   "make session not expire for 2 weeks by default, add pw reset at the superadmin panel"):**
   (1) A sign-in lasts SESSION_DAYS = 14 (lib/auth/session.ts): writeAssurance sets

@@ -14,10 +14,11 @@ export default async function NewPurchase({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const [vendors, { stores }] = await Promise.all([listVendors(ctx.tenantId), listStores(ctx.tenantId)]);
   const db = serviceClient();
-  const receiving = [];
-  for (const s of stores.filter((x) => x.is_active && x.is_receiving)) {
+  const receiving: { id: string; name: string; kind: string }[] = [];
+  const order: Record<string, number> = { pharmacy: 0, optical: 1, main: 2 };
+  for (const s of stores.filter((x) => x.is_active && x.is_receiving).sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9) || a.name.localeCompare(b.name))) {
     const { data } = await db.rpc("store_access", { p_tenant: ctx.tenantId, p_member: ctx.memberId, p_store: s.id });
-    if (data === "manage" || data === "operate") receiving.push({ id: s.id, name: s.name });
+    if (data === "manage" || data === "operate") receiving.push({ id: s.id, name: s.name, kind: s.kind });
   }
   // Receiving an order: start from what's still to come on it.
   let po: PoPrefill | null = null;
@@ -37,10 +38,10 @@ export default async function NewPurchase({ searchParams }: { searchParams: Prom
   const active = vendors.filter((v) => v.is_active);
   return (
     <>
-      <PageHeader title="Enter a vendor bill" subtitle={<><Link href="/admin/purchases" className="text-pine hover:underline">Purchases</Link> / copy the bill line by line. Each line is received as its own batch.</>} />
+      <PageHeader title="Enter a vendor bill" subtitle={<><Link href="/admin/purchases" className="text-pine hover:underline">Purchases</Link> / copy the bill line by line.{ctx.stockMode === "optical" ? "" : " Each line is received as its own batch."}</>} />
       {!active.length ? <p className="rounded-panel border border-line bg-surface p-5 text-ink-soft">Add a vendor first in <Link href="/admin/vendors" className="text-pine underline">Vendors</Link>.</p>
         : !receiving.length ? <p className="rounded-panel border border-line bg-surface p-5 text-ink-soft">You don&apos;t work in a store that receives stock. Ask an admin to add you in Stock &amp; stores.</p>
-        : <PurchaseForm vendors={active.map((v) => ({ id: v.id, name: v.name }))} stores={receiving} defaultVendor={sp.vendor} today={today} po={po} />}
+        : <PurchaseForm vendors={active.map((v) => ({ id: v.id, name: v.name }))} stores={receiving} defaultVendor={sp.vendor} today={today} po={po} stockMode={ctx.stockMode} />}
     </>
   );
 }
