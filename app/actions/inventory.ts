@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireTenant } from "@/lib/auth/context";
 import { serviceClient } from "@/lib/supabase/service";
-import { listItems, type ItemRow } from "@/lib/inventory/data";
+import { listItems, listOpticalProducts, type ItemRow, type OpticalProductRow } from "@/lib/inventory/data";
 
 // Inventory actions (B5a). Item edits need the Admin area + manage_items; stock postings need
 // a password session (stock.post, A2) + manage_stock + 'manage' access to the store, which the
@@ -21,6 +21,11 @@ const ERRORS: [RegExp, string][] = [
   [/TYPE_LOCKED/, "This item already has stock, so its type can't change."],
   [/BARCODE_TAKEN/, "That barcode is already used by another item."],
   [/SKU_TAKEN/, "That SKU is already used."],
+  [/DUPLICATE_VARIANT/, "Two variants have the same name (frame or power). Make each variant unique."],
+  [/VARIANTS_REQUIRED/, "Add at least one variant (frame or power)."],
+  [/VARIANT_LABEL_REQUIRED/, "Every variant needs a label (e.g. Black 52mm or -1.50)."],
+  [/BAD_PRODUCT_KIND/, "Choose Glasses / Frame, Lens, or Accessory."],
+  [/PRODUCT_NOT_FOUND|VARIANT_NOT_FOUND/, "Product not found."],
   [/ITEM_NOT_FOUND/, "Item not found."],
   [/PASSWORD_REQUIRED/, "Posting stock needs your password. A PIN session isn't enough."],
   [/NO_STORE_ACCESS/, "You don't manage this store."],
@@ -53,7 +58,7 @@ export type ItemInput = Record<string, unknown> & {
 export async function saveItem(id: string | null, input: ItemInput): Promise<{ ok: true; id: string } | Fail> {
   const ctx = await requireTenant({ operation: "admin.area", permission: "manage_items", allowPendingTenant: true, next: "/admin/medicines" });
   if (id && !UUID.test(id)) return { ok: false, error: "Item not found." };
-  const types = ["medicine", "consumable", "surgical", "lab_reagent", "other"];
+  const types = ["medicine", "consumable", "surgical", "lab_reagent", "optical_frame", "optical_lens", "optical_accessory", "other"];
   if (!types.includes(String(input.item_type))) return { ok: false, error: "Choose what kind of item this is." };
   const units = (input.units ?? []).slice(0, 8).map((u) => ({ ...u, name: String(u.name ?? "").trim(), factor: Number(u.factor) }));
   if (units.some((u) => !Number.isFinite(u.factor) || u.factor <= 0)) return { ok: false, error: "Each unit needs a size of more than zero." };
@@ -89,9 +94,102 @@ export async function saveItem(id: string | null, input: ItemInput): Promise<{ o
   return { ok: true, id: data as string };
 }
 
-export async function findItems(q: string): Promise<ItemRow[]> {
+export async function findItems(q: string, scope: "all" | "pharmacy" | "optical" = "all"): Promise<ItemRow[]> {
   const ctx = await requireTenant({ operation: "admin.area", permission: "view_stock", allowPendingTenant: true, next: "/admin/stock" });
-  return (await listItems(ctx.tenantId, String(q ?? "").slice(0, 60))).filter((i) => i.is_active).slice(0, 15);
+  return (await listItems(ctx.tenantId, String(q ?? "").slice(0, 60)))
+    .filter((i) => i.is_active && (scope === "optical" ? Boolean(i.optical) : scope === "pharmacy" ? !i.optical : true))
+    .slice(0, 20);
+}
+
+export type OpticalVariantInput = {
+  item_id?: string | null; variant_label: string; reorder_level?: string | number | null; min_stock_level?: string | number | null;
+  sku?: string | null; barcode?: string | null; is_active?: boolean;
+  frame_color?: string | null; frame_size?: string | null; frame_material?: string | null; frame_rim?: string | null;
+  power_sph?: string | number | null; power_cyl?: string | number | null; lens_index?: string | null; lens_coating?: string | null;
+};
+export type OpticalProductInput = {
+  product_kind: "glasses" | "lens" | "accessory";
+  category?: string; company?: string; name: string; unit_name?: string;
+  track_expiry?: boolean; tax_category?: string; notes?: string; is_active?: boolean;
+  variants: OpticalVariantInput[];
+};
+
+export async function saveOpticalProduct(id: string | null, input: OpticalProductInput): Promise<{ ok: true; id: string } | Fail> {
+  const ctx = await requireTenant({ operation: "admin.area", permission: "manage_items", allowPendingTenant: true, next: "/admin/medicines" });
+  if (id && !UUID.test(id)) return { ok: false, error: "Product not found." };
+  if (!["glasses", "lens", "accessory"].includes(input.product_kind)) return { ok: false, error: "Choose Glasses / Frame, Lens, or Accessory." };
+  const name = String(input.name ?? "").trim();
+  if (name.length < 2) return { ok: false, error: "Enter the product / model name (at least 2 characters)." };
+  if (name.length > 100) return { ok: false, error: "Product name is too long (100 characters at most)." };
+  const rawVariants = (input.variants ?? []).slice(0, 120);
+  if (!rawVariants.length) return { ok: false, error: "Add at least one variant (frame or power)." };
+  const seen = new Set<string>();
+  const variants = [];
+  for (let i = 0; i < rawVariants.length; i++) {
+    const v = rawVariants[i]!;
+    const label = String(v.variant_label ?? "").trim();
+    if (!label) return { ok: false, error: `Variant ${i + 1}: enter a frame or power label.` };
+    if (label.length > 80) return { ok: false, error: `Variant "${label}": too long (80 characters at most).` };
+    if (seen.has(label.toLowerCase())) return { ok: false, error: `Duplicate variant "${label}". Each variant must be unique.` };
+    seen.add(label.toLowerCase());
+    const parseNum = (val: unknown, fieldLabel: string, min: number, max: number): { ok: true; v: string } | Fail => {
+      const s = String(val ?? "").trim();
+      if (!s) return { ok: true, v: "" };
+      const n = Number(s.replace(/,/g, ""));
+      if (!Number.isFinite(n) || n < min || n > max) return { ok: false, error: `Variant "${label}": ${fieldLabel} must be between ${min} and ${max}.` };
+      return { ok: true, v: String(n) };
+    };
+    const ro = parseNum(v.reorder_level, "reorder level", 0, 1_000_000);
+    if (!ro.ok) return ro;
+    const minL = parseNum(v.min_stock_level, "minimum stock", 0, 1_000_000);
+    if (!minL.ok) return minL;
+    const sph = parseNum(v.power_sph, "SPH power", -30, 30);
+    if (!sph.ok) return sph;
+    const cyl = parseNum(v.power_cyl, "CYL power", -15, 15);
+    if (!cyl.ok) return cyl;
+    variants.push({
+      item_id: v.item_id && UUID.test(v.item_id) ? v.item_id : null,
+      variant_label: label,
+      reorder_level: ro.v,
+      min_stock_level: minL.v,
+      sku: String(v.sku ?? "").trim().slice(0, 40),
+      barcode: String(v.barcode ?? "").trim().slice(0, 40),
+      is_active: v.is_active !== false,
+      frame_color: String(v.frame_color ?? "").trim().slice(0, 40),
+      frame_size: String(v.frame_size ?? "").trim().slice(0, 40),
+      frame_material: String(v.frame_material ?? "").trim().slice(0, 40),
+      frame_rim: ["full_rim", "half_rim", "rimless", "other"].includes(String(v.frame_rim ?? "")) ? String(v.frame_rim) : "",
+      power_sph: sph.v,
+      power_cyl: cyl.v,
+      lens_index: String(v.lens_index ?? "").trim().slice(0, 20),
+      lens_coating: String(v.lens_coating ?? "").trim().slice(0, 60),
+    });
+  }
+  const payload = {
+    product_kind: input.product_kind,
+    category: String(input.category ?? "").trim().slice(0, 60),
+    company: String(input.company ?? "").trim().slice(0, 80),
+    name,
+    unit_name: String(input.unit_name ?? "").trim().slice(0, 20) || (input.product_kind === "lens" ? "pair" : "pcs"),
+    track_expiry: Boolean(input.track_expiry),
+    tax_category: input.tax_category === "vat13" ? "vat13" : "exempt",
+    notes: String(input.notes ?? "").trim().slice(0, 1000),
+    is_active: input.is_active !== false,
+    variants,
+  };
+  const { data, error } = await serviceClient().rpc("save_optical_product", {
+    p_tenant: ctx.tenantId, p_product: id, p_d: payload, p_by: ctx.memberId,
+  });
+  if (error) return { ok: false, error: friendly(error) };
+  revalidatePath("/admin/medicines");
+  revalidatePath("/admin/stock");
+  revalidatePath("/employee/pharmacy");
+  return { ok: true, id: data as string };
+}
+
+export async function findOpticalProducts(q: string): Promise<OpticalProductRow[]> {
+  const ctx = await requireTenant({ operation: "admin.area", permission: "view_stock", allowPendingTenant: true, next: "/admin/stock" });
+  return (await listOpticalProducts(ctx.tenantId, { q: String(q ?? "").slice(0, 60) })).filter((p) => p.is_active).slice(0, 15);
 }
 
 export type OpeningLine = {

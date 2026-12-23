@@ -9,10 +9,17 @@ function rows<T>(r: { data: unknown; error: { message: string } | null }, what: 
 }
 
 export type Unit = { id: string; name: string; factor_to_base: number; is_base: boolean; can_purchase: boolean; can_sell: boolean };
+export type OpticalKind = "glasses" | "lens" | "accessory";
+export type OpticalMeta = {
+  product_id: string; product_kind: OpticalKind; product_name: string; variant_label: string; sort_order: number;
+  frame_color: string | null; frame_size: string | null; frame_material: string | null; frame_rim: string | null;
+  power_sph: number | null; power_cyl: number | null; lens_index: string | null; lens_coating: string | null;
+};
 export type ItemRow = {
   id: string; item_code: string; item_type: string; name: string; is_active: boolean; generic: string | null; strength: string | null;
   dosage_form: string | null; schedule_class: string | null; category: string | null; manufacturer: string | null;
-  reorder_level: number | null; min_stock_level: number | null; units: Unit[]; onHand: number;
+  reorder_level: number | null; min_stock_level: number | null; track_expiry: boolean; units: Unit[]; onHand: number;
+  optical: OpticalMeta | null;
 };
 
 /** "2 box + 3 strip + 4 tab" style, largest sellable unit first; base units otherwise. */
@@ -31,33 +38,58 @@ const trim = (n: number) => Number(n.toFixed(3)).toString();
 
 export async function listItems(tenantId: string, q = ""): Promise<ItemRow[]> {
   const db = serviceClient();
-  let iq = db.from("inventory_items").select("id, item_code, item_type, name, is_active, category_id, manufacturer_id, reorder_level, min_stock_level")
-    .eq("tenant_id", tenantId).is("deleted_at", null).order("name").limit(300);
+  let iq = db.from("inventory_items").select("id, item_code, item_type, name, is_active, category_id, manufacturer_id, reorder_level, min_stock_level, track_expiry")
+    .eq("tenant_id", tenantId).is("deleted_at", null).order("name").limit(400);
   const term = q.trim().replace(/[%,()]/g, "");
   if (term) {
-    // Name, code, or generic name (typing "paracetamol" finds every paracetamol brand).
-    const gen = ((await db.from("generics").select("id").eq("tenant_id", tenantId).ilike("name", `%${term}%`)).data ?? []) as { id: string }[];
-    const byGeneric = gen.length ? (((await db.from("medicine_details").select("item_id").eq("tenant_id", tenantId).in("generic_id", gen.map((x) => x.id))).data ?? []) as { item_id: string }[]).map((x) => x.item_id) : [];
-    iq = iq.or([`name.ilike.%${term}%`, `item_code.ilike.%${term}%`, ...(byGeneric.length ? [`id.in.(${byGeneric.slice(0, 200).join(",")})`] : [])].join(","));
+    // Match name, code, generic, category, company/manufacturer, optical product, frame/power variant, or barcode.
+    const [genR, catR, manR, ovR, bcR] = await Promise.all([
+      db.from("generics").select("id").eq("tenant_id", tenantId).ilike("name", `%${term}%`),
+      db.from("item_categories").select("id").eq("tenant_id", tenantId).ilike("name", `%${term}%`),
+      db.from("manufacturers").select("id").eq("tenant_id", tenantId).ilike("name", `%${term}%`),
+      db.from("optical_variant_details").select("item_id").eq("tenant_id", tenantId).ilike("variant_label", `%${term}%`).limit(200),
+      db.from("item_barcodes").select("item_id").eq("tenant_id", tenantId).ilike("barcode", `%${term}%`).limit(50),
+    ]);
+    const genIds = ((genR.data ?? []) as { id: string }[]).map((x) => x.id);
+    const catIds = ((catR.data ?? []) as { id: string }[]).map((x) => x.id);
+    const manIds = ((manR.data ?? []) as { id: string }[]).map((x) => x.id);
+    const byGeneric = genIds.length ? (((await db.from("medicine_details").select("item_id").eq("tenant_id", tenantId).in("generic_id", genIds)).data ?? []) as { item_id: string }[]).map((x) => x.item_id) : [];
+    const extraIds = [...new Set([
+      ...byGeneric,
+      ...((ovR.data ?? []) as { item_id: string }[]).map((x) => x.item_id),
+      ...((bcR.data ?? []) as { item_id: string }[]).map((x) => x.item_id),
+    ])];
+    const parts = [`name.ilike.%${term}%`, `item_code.ilike.%${term}%`];
+    if (extraIds.length) parts.push(`id.in.(${extraIds.slice(0, 200).join(",")})`);
+    if (catIds.length) parts.push(`category_id.in.(${catIds.slice(0, 100).join(",")})`);
+    if (manIds.length) parts.push(`manufacturer_id.in.(${manIds.slice(0, 100).join(",")})`);
+    iq = iq.or(parts.join(","));
   }
-  const items = rows<{ id: string; item_code: string; item_type: string; name: string; is_active: boolean; category_id: string | null; manufacturer_id: string | null; reorder_level: number | null; min_stock_level: number | null }>(await iq, "items");
+  const items = rows<{ id: string; item_code: string; item_type: string; name: string; is_active: boolean; category_id: string | null; manufacturer_id: string | null; reorder_level: number | null; min_stock_level: number | null; track_expiry: boolean }>(await iq, "items");
   if (!items.length) return [];
   const ids = items.map((i) => i.id);
-  const [u, md, g, cat, man, bal] = await Promise.all([
+  const [u, md, g, cat, man, bal, ov, op] = await Promise.all([
     db.from("item_units").select("id, item_id, name, factor_to_base, is_base, can_purchase, can_sell").eq("tenant_id", tenantId).in("item_id", ids),
     db.from("medicine_details").select("item_id, generic_id, strength_value, strength_unit, strength_text, dosage_form, schedule_class").eq("tenant_id", tenantId).in("item_id", ids),
     db.from("generics").select("id, name").eq("tenant_id", tenantId),
     db.from("item_categories").select("id, name").eq("tenant_id", tenantId),
     db.from("manufacturers").select("id, name").eq("tenant_id", tenantId),
     db.from("stock_balances").select("item_id, qty_on_hand").eq("tenant_id", tenantId).in("item_id", ids),
+    db.from("optical_variant_details").select("item_id, product_id, variant_label, sort_order, frame_color, frame_size, frame_material, frame_rim, power_sph, power_cyl, lens_index, lens_coating").eq("tenant_id", tenantId).in("item_id", ids),
+    db.from("optical_products").select("id, product_kind, name").eq("tenant_id", tenantId).is("deleted_at", null),
   ]);
   const unitsAll = rows<Unit & { item_id: string }>(u, "units");
   const meds = rows<{ item_id: string; generic_id: string | null; strength_value: number | null; strength_unit: string | null; strength_text: string | null; dosage_form: string; schedule_class: string }>(md, "medicine");
   const name = (list: { id: string; name: string }[], id: string | null) => list.find((x) => x.id === id)?.name ?? null;
   const gens = rows<{ id: string; name: string }>(g, "generics"), cats = rows<{ id: string; name: string }>(cat, "categories"), mans = rows<{ id: string; name: string }>(man, "manufacturers");
   const bals = rows<{ item_id: string; qty_on_hand: number }>(bal, "balances");
+  const ovs = rows<{ item_id: string; product_id: string; variant_label: string; sort_order: number; frame_color: string | null; frame_size: string | null; frame_material: string | null; frame_rim: string | null; power_sph: number | null; power_cyl: number | null; lens_index: string | null; lens_coating: string | null }>(ov, "optical variants");
+  const ops = new Map(rows<{ id: string; product_kind: OpticalKind; name: string }>(op, "optical products").map((p) => [p.id, p]));
+  const ovByItem = new Map(ovs.map((v) => [v.item_id, v]));
   return items.map((i) => {
     const m = meds.find((x) => x.item_id === i.id);
+    const v = ovByItem.get(i.id);
+    const p = v ? ops.get(v.product_id) : undefined;
     return {
       id: i.id, item_code: i.item_code, item_type: i.item_type, name: i.name, is_active: i.is_active,
       generic: m ? name(gens, m.generic_id) : null,
@@ -65,8 +97,15 @@ export async function listItems(tenantId: string, q = ""): Promise<ItemRow[]> {
       dosage_form: m?.dosage_form ?? null, schedule_class: m?.schedule_class ?? null,
       category: name(cats, i.category_id), manufacturer: name(mans, i.manufacturer_id),
       reorder_level: i.reorder_level === null ? null : Number(i.reorder_level), min_stock_level: i.min_stock_level === null ? null : Number(i.min_stock_level),
+      track_expiry: Boolean(i.track_expiry),
       units: unitsAll.filter((x) => x.item_id === i.id).map((x) => ({ ...x, factor_to_base: Number(x.factor_to_base) })).sort((a, b) => a.factor_to_base - b.factor_to_base),
       onHand: bals.filter((b) => b.item_id === i.id).reduce((s, b) => s + Number(b.qty_on_hand), 0),
+      optical: v && p ? {
+        product_id: v.product_id, product_kind: p.product_kind, product_name: p.name, variant_label: v.variant_label, sort_order: v.sort_order,
+        frame_color: v.frame_color, frame_size: v.frame_size, frame_material: v.frame_material, frame_rim: v.frame_rim,
+        power_sph: v.power_sph === null ? null : Number(v.power_sph), power_cyl: v.power_cyl === null ? null : Number(v.power_cyl),
+        lens_index: v.lens_index, lens_coating: v.lens_coating,
+      } : null,
     };
   });
 }
@@ -78,19 +117,21 @@ export type ItemDetail = {
   generic: string | null; strength_value: number | null; strength_unit: string | null; strength_text: string | null; dosage_form: string | null;
   route: string | null; schedule_class: string | null; dda_registration_no: string | null; pack_description: string | null;
   units: Unit[]; barcodes: { barcode: string; unit: string }[]; default_purchase_unit: string | null; default_sale_unit: string | null; hasStock: boolean;
+  opticalProductId: string | null;
 };
 export async function getItem(tenantId: string, id: string): Promise<ItemDetail | null> {
   const db = serviceClient();
   const { data: i } = await db.from("inventory_items").select("*").eq("tenant_id", tenantId).eq("id", id).is("deleted_at", null).maybeSingle();
   if (!i) return null;
   const it = i as Record<string, unknown> & { category_id: string | null; manufacturer_id: string | null; default_purchase_unit_id: string | null; default_sale_unit_id: string | null };
-  const [u, md, bc, cat, man, lots] = await Promise.all([
+  const [u, md, bc, cat, man, lots, ov] = await Promise.all([
     db.from("item_units").select("id, name, factor_to_base, is_base, can_purchase, can_sell").eq("item_id", id),
     db.from("medicine_details").select("*").eq("item_id", id).maybeSingle(),
     db.from("item_barcodes").select("barcode, unit_id").eq("item_id", id),
     it.category_id ? db.from("item_categories").select("name").eq("id", it.category_id).single() : Promise.resolve({ data: null }),
     it.manufacturer_id ? db.from("manufacturers").select("name").eq("id", it.manufacturer_id).single() : Promise.resolve({ data: null }),
     db.from("item_batches").select("id", { count: "exact", head: true }).eq("item_id", id),
+    db.from("optical_variant_details").select("product_id").eq("tenant_id", tenantId).eq("item_id", id).maybeSingle(),
   ]);
   const units = rows<Unit>(u, "units").map((x) => ({ ...x, factor_to_base: Number(x.factor_to_base) })).sort((a, b) => a.factor_to_base - b.factor_to_base);
   const m = md.data as Record<string, unknown> | null;
@@ -108,7 +149,101 @@ export async function getItem(tenantId: string, id: string): Promise<ItemDetail 
     units, barcodes: ((bc.data ?? []) as { barcode: string; unit_id: string }[]).map((b) => ({ barcode: b.barcode, unit: units.find((x) => x.id === b.unit_id)?.name ?? "" })),
     default_purchase_unit: units.find((x) => x.id === it.default_purchase_unit_id)?.name ?? null, default_sale_unit: units.find((x) => x.id === it.default_sale_unit_id)?.name ?? null,
     hasStock: (lots.count ?? 0) > 0,
+    opticalProductId: (ov.data as { product_id: string } | null)?.product_id ?? null,
   };
+}
+
+// ── Optical / Glass shop products & variants (D-164) ─────────────────────────
+export type OpticalVariantRow = {
+  item_id: string; item_code: string; variant_label: string; sort_order: number; sku: string | null; barcode: string | null;
+  reorder_level: number | null; min_stock_level: number | null; is_active: boolean; onHand: number; hasStock: boolean;
+  unit_id: string; unit_name: string;
+  frame_color: string | null; frame_size: string | null; frame_material: string | null; frame_rim: string | null;
+  power_sph: number | null; power_cyl: number | null; lens_index: string | null; lens_coating: string | null;
+};
+export type OpticalProductRow = {
+  id: string; product_kind: OpticalKind; category: string | null; company: string | null; name: string;
+  default_unit_name: string; track_expiry: boolean; tax_category: string; notes: string | null; is_active: boolean;
+  hasStock: boolean; totalOnHand: number; variants: OpticalVariantRow[];
+};
+
+export async function listOpticalProducts(tenantId: string, filters?: { q?: string; category?: string; company?: string; kind?: string }): Promise<OpticalProductRow[]> {
+  const db = serviceClient();
+  const [opR, catR, manR] = await Promise.all([
+    db.from("optical_products").select("id, product_kind, category_id, manufacturer_id, name, default_unit_name, track_expiry, tax_category, notes, is_active")
+      .eq("tenant_id", tenantId).is("deleted_at", null).order("name").limit(300),
+    db.from("item_categories").select("id, name").eq("tenant_id", tenantId),
+    db.from("manufacturers").select("id, name").eq("tenant_id", tenantId),
+  ]);
+  const prods = rows<{ id: string; product_kind: OpticalKind; category_id: string | null; manufacturer_id: string | null; name: string; default_unit_name: string; track_expiry: boolean; tax_category: string; notes: string | null; is_active: boolean }>(opR, "optical products");
+  if (!prods.length) return [];
+  const cats = new Map(rows<{ id: string; name: string }>(catR, "categories").map((x) => [x.id, x.name]));
+  const mans = new Map(rows<{ id: string; name: string }>(manR, "companies").map((x) => [x.id, x.name]));
+  const prodIds = prods.map((p) => p.id);
+  const ovs = rows<{ item_id: string; product_id: string; variant_label: string; sort_order: number; frame_color: string | null; frame_size: string | null; frame_material: string | null; frame_rim: string | null; power_sph: number | null; power_cyl: number | null; lens_index: string | null; lens_coating: string | null }>(
+    await db.from("optical_variant_details").select("item_id, product_id, variant_label, sort_order, frame_color, frame_size, frame_material, frame_rim, power_sph, power_cyl, lens_index, lens_coating")
+      .eq("tenant_id", tenantId).in("product_id", prodIds).order("sort_order"), "optical variants");
+  const itemIds = ovs.map((v) => v.item_id);
+  const none = Promise.resolve({ data: [], error: null });
+  const [itR, uR, bcR, balR, lotR] = await Promise.all([
+    itemIds.length ? db.from("inventory_items").select("id, item_code, sku, reorder_level, min_stock_level, is_active").eq("tenant_id", tenantId).in("id", itemIds) : none,
+    itemIds.length ? db.from("item_units").select("id, item_id, name, is_base").eq("tenant_id", tenantId).eq("is_base", true).in("item_id", itemIds) : none,
+    itemIds.length ? db.from("item_barcodes").select("item_id, barcode").eq("tenant_id", tenantId).in("item_id", itemIds) : none,
+    itemIds.length ? db.from("stock_balances").select("item_id, qty_on_hand").eq("tenant_id", tenantId).in("item_id", itemIds) : none,
+    itemIds.length ? db.from("item_batches").select("item_id").eq("tenant_id", tenantId).in("item_id", itemIds) : none,
+  ]);
+  const itMap = new Map(rows<{ id: string; item_code: string; sku: string | null; reorder_level: number | null; min_stock_level: number | null; is_active: boolean }>(itR, "items").map((x) => [x.id, x]));
+  const unitMap = new Map(rows<{ id: string; item_id: string; name: string }>(uR, "units").map((x) => [x.item_id, x]));
+  const bcMap = new Map(rows<{ item_id: string; barcode: string }>(bcR, "barcodes").map((x) => [x.item_id, x.barcode]));
+  const bals = rows<{ item_id: string; qty_on_hand: number }>(balR, "balances");
+  const stocked = new Set(rows<{ item_id: string }>(lotR, "lots").map((x) => x.item_id));
+
+  const q = (filters?.q ?? "").trim().toLowerCase();
+  const fCat = (filters?.category ?? "").trim().toLowerCase();
+  const fComp = (filters?.company ?? "").trim().toLowerCase();
+  const fKind = (filters?.kind ?? "").trim().toLowerCase();
+
+  return prods.map((p) => {
+    const category = p.category_id ? cats.get(p.category_id) ?? null : null;
+    const company = p.manufacturer_id ? mans.get(p.manufacturer_id) ?? null : null;
+    const variants: OpticalVariantRow[] = ovs.filter((v) => v.product_id === p.id).map((v) => {
+      const it = itMap.get(v.item_id);
+      const u = unitMap.get(v.item_id);
+      const onHand = bals.filter((b) => b.item_id === v.item_id).reduce((s, b) => s + Number(b.qty_on_hand), 0);
+      return {
+        item_id: v.item_id, item_code: it?.item_code ?? "", variant_label: v.variant_label, sort_order: v.sort_order,
+        sku: it?.sku ?? null, barcode: bcMap.get(v.item_id) ?? null,
+        reorder_level: it?.reorder_level === null || it?.reorder_level === undefined ? null : Number(it.reorder_level),
+        min_stock_level: it?.min_stock_level === null || it?.min_stock_level === undefined ? null : Number(it.min_stock_level),
+        is_active: it?.is_active ?? true, onHand, hasStock: stocked.has(v.item_id),
+        unit_id: u?.id ?? "", unit_name: u?.name ?? p.default_unit_name,
+        frame_color: v.frame_color, frame_size: v.frame_size, frame_material: v.frame_material, frame_rim: v.frame_rim,
+        power_sph: v.power_sph === null ? null : Number(v.power_sph), power_cyl: v.power_cyl === null ? null : Number(v.power_cyl),
+        lens_index: v.lens_index, lens_coating: v.lens_coating,
+      };
+    });
+    return {
+      id: p.id, product_kind: p.product_kind, category, company, name: p.name, default_unit_name: p.default_unit_name,
+      track_expiry: p.track_expiry, tax_category: p.tax_category, notes: p.notes, is_active: p.is_active,
+      hasStock: variants.some((v) => v.hasStock),
+      totalOnHand: variants.reduce((s, v) => s + v.onHand, 0),
+      variants,
+    };
+  }).filter((p) => {
+    if (fKind && fKind !== "all" && p.product_kind !== fKind) return false;
+    if (fCat && (p.category ?? "").toLowerCase() !== fCat) return false;
+    if (fComp && (p.company ?? "").toLowerCase() !== fComp) return false;
+    if (q) {
+      const hay = `${p.category ?? ""} ${p.company ?? ""} ${p.name} ${p.product_kind} ${p.variants.map((v) => `${v.variant_label} ${v.item_code} ${v.barcode ?? ""} ${v.sku ?? ""}`).join(" ")}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => (a.category ?? "zzz").localeCompare(b.category ?? "zzz") || (a.company ?? "zzz").localeCompare(b.company ?? "zzz") || a.name.localeCompare(b.name));
+}
+
+export async function getOpticalProduct(tenantId: string, productId: string): Promise<OpticalProductRow | null> {
+  const all = await listOpticalProducts(tenantId);
+  return all.find((p) => p.id === productId) ?? null;
 }
 
 export async function masterLists(tenantId: string) {

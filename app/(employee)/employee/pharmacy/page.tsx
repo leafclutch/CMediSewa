@@ -31,7 +31,14 @@ export default async function PharmacyDesk({ searchParams }: { searchParams: Pro
   const ctx = await requireTenant({ operation: "pharmacy.counter", next: "/employee/pharmacy" });
   if (!["pharmacy_sell", "dispense_prescription", "view_stock"].some((k) => ctx.permissions.has(k))) redirect("/employee");
   const sp = await searchParams;
-  const canSell = ctx.permissions.has("pharmacy_sell"), canDispense = ctx.permissions.has("dispense_prescription");
+  const mode = ctx.stockMode;
+  const stores = await counterStores(ctx.tenantId, ctx.memberId);
+  const store = stores.find((s) => s.id === sp.store)
+    ?? (mode === "optical" ? stores.find((s) => s.kind === "optical") : stores[0])
+    ?? stores[0];
+  const isOpticalStore = store?.kind === "optical" || (mode === "optical" && store?.kind !== "pharmacy");
+  const counterMode = isOpticalStore ? "optical" : mode === "both" && store?.kind === "pharmacy" ? "pharmacy" : mode;
+  const canSell = ctx.permissions.has("pharmacy_sell"), canDispense = !isOpticalStore && ctx.permissions.has("dispense_prescription");
   const tabs: [Tab, string][] = [];
   if (canDispense) tabs.push(["dispense", "Dispense"]);
   if (canSell) tabs.push(["sale", "Sale"]);
@@ -41,8 +48,6 @@ export default async function PharmacyDesk({ searchParams }: { searchParams: Pro
   if (canSell) tabs.push(["holds", "Holds"], ["bills", "Bills"]);
   if (ctx.permissions.has("view_stock")) tabs.push(["stock", "Stock"]);
   const tab: Tab = (sp.rx || sp.hold) && canSell ? "sale" : tabs.find(([t]) => t === sp.tab)?.[0] ?? tabs[0]?.[0] ?? "bills";
-  const stores = await counterStores(ctx.tenantId, ctx.memberId);
-  const store = stores.find((s) => s.id === sp.store) ?? stores[0];
   const holdsWaiting = canSell && store ? (await serviceClient().from("stock_holds").select("id", { count: "exact", head: true })
     .eq("tenant_id", ctx.tenantId).eq("store_id", store.id).eq("status", "held")).count ?? 0 : 0;
   const tabCount: Partial<Record<Tab, number>> = { holds: holdsWaiting };
@@ -84,21 +89,58 @@ export default async function PharmacyDesk({ searchParams }: { searchParams: Pro
       const [lots, items, open] = await Promise.all([stockInStore(ctx.tenantId, here.id), listItems(ctx.tenantId), getOpenCount(ctx.tenantId, here.id)]);
       const term = String(sp.q ?? "").trim().toLowerCase().slice(0, 60);
       const rows = lots.map((l) => ({ l, it: items.find((i) => i.id === l.item_id) }))
-        .filter(({ it }) => !term || `${it?.name ?? ""} ${it?.generic ?? ""} ${it?.item_code ?? ""}`.toLowerCase().includes(term))
-        .sort((a, b) => (a.it?.name ?? "").localeCompare(b.it?.name ?? "") || (a.l.expiry_date ?? "9").localeCompare(b.l.expiry_date ?? "9"));
+        .filter(({ it }) => !term || `${it?.name ?? ""} ${it?.generic ?? ""} ${it?.category ?? ""} ${it?.manufacturer ?? ""} ${it?.optical?.variant_label ?? ""} ${it?.item_code ?? ""}`.toLowerCase().includes(term))
+        .sort((a, b) => (a.it?.category ?? "zzz").localeCompare(b.it?.category ?? "zzz") || (a.it?.name ?? "").localeCompare(b.it?.name ?? "") || (a.l.expiry_date ?? "9").localeCompare(b.l.expiry_date ?? "9"));
       const exp = (d: string | null) => (d ? new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`)) : "none");
       const sheet = lots.map((l) => { const it = items.find((i) => i.id === l.item_id); return { batch_id: l.batch_id, item: it?.name ?? "", batch_no: l.batch_no, expiry: exp(l.expiry_date), unit: it?.units.find((u) => u.is_base)?.name ?? "", system: l.qty_on_hand }; })
         .sort((a, b) => a.item.localeCompare(b.item));
+      const opticalStockView = here.kind === "optical" || (mode === "optical" && here.kind !== "pharmacy");
+      const opticalHasExp = opticalStockView && rows.some(({ l }) => l.expiry_date !== null || (l.batch_no && l.batch_no !== "NA"));
       body = (
         <div className="space-y-6">
+          {ss.length > 1 ? (
+            <nav aria-label="Stores" className="flex flex-wrap gap-2">
+              {ss.map((x) => (
+                <Link key={x.id} href={`/employee/pharmacy?tab=stock&store=${x.id}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`}
+                  aria-current={x.id === here.id ? "page" : undefined}
+                  className={cn("rounded-control border px-3.5 py-2 text-sm font-medium", x.id === here.id ? "border-pine bg-pine-tint text-pine-deep" : "border-line-strong bg-surface hover:bg-sunken")}>
+                  {x.name}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
           <form action="/employee/pharmacy" className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="tab" value="stock" />
-            {ss.length > 1 ? <label><span className="block text-sm text-ink-soft">Store</span><select name="store" defaultValue={here.id} className="rounded-control border border-line-strong px-3 py-2">{ss.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label> : null}
-            <label className="min-w-56 flex-1"><span className="block text-sm text-ink-soft">Find</span><input type="search" name="q" defaultValue={sp.q ?? ""} placeholder="Brand, generic or code" className="w-full rounded-control border border-line-strong px-3 py-2" /></label>
+            <input type="hidden" name="store" value={here.id} />
+            <label className="min-w-56 flex-1"><span className="block text-sm text-ink-soft">Find</span><input type="search" name="q" defaultValue={sp.q ?? ""} placeholder={opticalStockView ? "Category, company, glass/lens, frame or power" : "Brand, generic or code"} className="w-full rounded-control border border-line-strong px-3 py-2" /></label>
             <button className="rounded-control border border-line-strong px-3 py-2">Show</button>
           </form>
-          <Panel titleClassName="text-lg" title={`On hand in ${here.name}`} aside={<span className="text-[0.95rem] text-ink-soft">{rows.length} batch{rows.length === 1 ? "" : "es"}</span>} flush>
-            {rows.length === 0 ? <p className="px-5 py-4 text-ink-soft">{term ? "Nothing matches." : "Nothing in this store."}</p> : (
+          <Panel titleClassName="text-lg" title={`On hand in ${here.name}`} aside={<span className="text-[0.95rem] text-ink-soft">{rows.length} {opticalStockView ? `item${rows.length === 1 ? "" : "s"}` : `batch${rows.length === 1 ? "" : "es"}`}</span>} flush>
+            {rows.length === 0 ? <p className="px-5 py-4 text-ink-soft">{term ? "Nothing matches." : "Nothing in this store."}</p> : opticalStockView ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[40rem] text-left text-[0.95rem]">
+                  <thead className="text-[0.95rem] text-ink-soft">
+                    <tr>
+                      <th className="px-5 py-2 font-medium">Category</th>
+                      <th className="py-2 font-medium">Company</th>
+                      <th className="py-2 font-medium">Glasses / Lens</th>
+                      <th className="py-2 font-medium">Frame / Power</th>
+                      {opticalHasExp ? <th className="py-2 font-medium">Batch / Expires</th> : null}
+                      <th className="px-5 py-2 text-right font-medium">On hand</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">{rows.map(({ l, it }) => (
+                    <tr key={l.batch_id}>
+                      <td className="px-5 py-2 text-sm">{it?.category ?? "—"}</td>
+                      <td className="py-2 text-sm font-medium">{it?.manufacturer ?? "—"}</td>
+                      <td className="py-2">{it?.optical?.product_name ?? it?.name}</td>
+                      <td className="py-2"><span className="rounded-control bg-sunken px-2 py-0.5 text-sm font-medium">{it?.optical?.variant_label ?? "—"}</span></td>
+                      {opticalHasExp ? <td className={cn("py-2 text-sm", l.expired ? "text-alert" : l.near_expiry ? "text-warn" : "text-ink-soft")}>{l.batch_no !== "NA" ? l.batch_no : ""}{l.expiry_date ? ` ${exp(l.expiry_date)}` : ""}</td> : null}
+                      <td className="px-5 py-2 text-right tabular-nums">{it ? packText(l.qty_on_hand, it.units) : l.qty_on_hand}</td>
+                    </tr>))}</tbody>
+                </table>
+              </div>
+            ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[36rem] text-left text-[0.95rem]">
                   <thead className="text-[0.95rem] text-ink-soft"><tr><th className="px-5 py-2 font-medium">Medicine</th><th className="py-2 font-medium">Batch</th><th className="py-2 font-medium">Expires</th><th className="px-5 py-2 text-right font-medium">On hand</th></tr></thead>
@@ -164,7 +206,7 @@ export default async function PharmacyDesk({ searchParams }: { searchParams: Pro
   } else if (tab === "sale") {
     const db = serviceClient();
     const [items, services, set] = await Promise.all([
-      counterStock(ctx.tenantId, store.id), counterServices(ctx.tenantId),
+      counterStock(ctx.tenantId, store.id, store.kind), counterServices(ctx.tenantId),
       db.from("tenant_settings").select("allow_credit").eq("tenant_id", ctx.tenantId).single(),
     ]);
     let prefill: RxPrefill | null = null;
@@ -184,7 +226,7 @@ export default async function PharmacyDesk({ searchParams }: { searchParams: Pro
       }
     }
     body = <section aria-label={hold ? `Collect ${hold.holdNo}` : prefill ? "Dispense" : "New sale"}>{sp.hold && !hold ? <p role="alert" className="mb-4 text-[0.95rem] text-alert">That hold has ended or isn&apos;t in this store. Check the Holds tab.</p> : null}
-      <CounterSale key={`${store.id}:${sp.rx ?? ""}:${sp.hold ?? ""}`} storeId={store.id} items={items} services={services} prefill={prefill} hold={hold}
+      <CounterSale key={`${store.id}:${sp.rx ?? ""}:${sp.hold ?? ""}`} storeId={store.id} items={items} services={services} prefill={prefill} hold={hold} stockMode={counterMode}
       canOverride={ctx.permissions.has("override_batch")} canSellRx={ctx.permissions.has("sell_prescription_only")}
       allowCredit={Boolean((set.data as { allow_credit: boolean } | null)?.allow_credit) && ctx.permissions.has("allow_credit")} /></section>;
   } else {
@@ -225,10 +267,21 @@ export default async function PharmacyDesk({ searchParams }: { searchParams: Pro
   return (
     <>
       <LiveRefresh topics={["dispensing","billing","stock"]} />
-      <PageHeader title="Pharmacy" subtitle={store ? `Selling from ${store.name}` : "Dispensing and sales"}
-        actions={stores.length > 1 && tab !== "stock" ? <form action="/employee/pharmacy" className="flex gap-2"><input type="hidden" name="tab" value={tab} />
-          <select name="store" defaultValue={store?.id} className="rounded-control border border-line-strong px-3 py-2">{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-          <button className="rounded-control border border-line-strong px-3 py-2">Switch</button></form> : null} />
+      <PageHeader
+        title={store ? store.name : mode === "optical" ? "Optic Store" : "Pharmacy"}
+        subtitle={store ? `Selling from ${store.name}` : isOpticalStore ? "Sales and stock" : "Dispensing and sales"}
+        actions={stores.length > 1 ? (
+          <nav aria-label="Switch counter" className="flex flex-wrap gap-1.5">
+            {stores.map((s) => (
+              <Link key={s.id} href={`/employee/pharmacy?tab=${tab === "dispense" && s.kind === "optical" ? "sale" : tab}&store=${s.id}`}
+                aria-current={s.id === store?.id ? "page" : undefined}
+                className={cn("rounded-control border px-3.5 py-2 text-sm font-medium", s.id === store?.id ? "border-pine bg-pine-tint text-pine-deep" : "border-line-strong bg-surface hover:bg-sunken")}>
+                {s.name}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
+      />
       <nav aria-label="Pharmacy" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
         {tabs.map(([t, label]) => (
           <Link key={t} href={qs(t)} aria-current={t === tab ? "page" : undefined}

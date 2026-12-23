@@ -12,7 +12,7 @@ const small = "w-full rounded-control border border-line-strong bg-surface px-2 
 /** Found stock (D-143): stock on the shelf with no lot on file (a count surplus with a new
  *  batch, a box found in the back). It becomes a lot with its batch, expiry and prices, and
  *  the value goes in as a stock gain. Lots already on file are corrected from the lot itself. */
-export function FoundStockForm({ storeId }: { storeId: string }) {
+export function FoundStockForm({ storeId, scope = "all" }: { storeId: string; scope?: "all" | "pharmacy" | "optical" }) {
   const router = useRouter();
   const key = useRef(crypto.randomUUID());
   const [item, setItem] = useState<ItemRow | null>(null);
@@ -20,7 +20,8 @@ export function FoundStockForm({ storeId }: { storeId: string }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
-  const medicine = item?.item_type === "medicine";
+  const needsBatch = Boolean(item && (item.item_type === "medicine" || item.track_expiry));
+  const hideBatch = Boolean(item?.optical && !item.track_expiry);
 
   return (
     <form className="space-y-3" onSubmit={(e) => {
@@ -37,13 +38,18 @@ export function FoundStockForm({ storeId }: { storeId: string }) {
       {item ? (
         <div className="flex items-center justify-between rounded-control border border-line px-3 py-2 text-sm"><span className="font-medium">{item.name}</span>
           <button type="button" className="text-pine" onClick={() => setItem(null)}>Change</button></div>
-      ) : <ItemPicker onPick={(i) => { setItem(i); setF((x) => ({ ...x, unit_id: i.units.find((u) => u.is_base)?.id ?? i.units[0]?.id ?? "" })); }} />}
+      ) : <ItemPicker scope={scope} placeholder={scope === "optical" ? "Search category, company, frame or power" : "Search item"}
+        onPick={(i) => { setItem(i); setF((x) => ({ ...x, unit_id: i.units.find((u) => u.is_base)?.id ?? i.units[0]?.id ?? "" })); }} />}
       {item ? (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <label><span className="block text-xs text-ink-faint">Quantity</span><input required inputMode="decimal" value={f.qty} onChange={set("qty")} className={small} /></label>
           <label><span className="block text-xs text-ink-faint">Unit</span><select value={f.unit_id} onChange={set("unit_id")} className={small}>{item.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
-          <label><span className="block text-xs text-ink-faint">Batch{medicine ? "" : " (optional)"}</span><input required={medicine} value={f.batch_no} onChange={set("batch_no")} className={`${small} uppercase`} /></label>
-          <label><span className="block text-xs text-ink-faint">Expiry{medicine ? "" : " (optional)"}</span><input required={medicine} type="date" value={f.expiry_date} onChange={set("expiry_date")} className={small} /></label>
+          {!hideBatch ? (
+            <>
+              <label><span className="block text-xs text-ink-faint">Batch{needsBatch ? "" : " (optional)"}</span><input required={needsBatch} value={f.batch_no} onChange={set("batch_no")} className={`${small} uppercase`} /></label>
+              <label><span className="block text-xs text-ink-faint">Expiry{needsBatch ? "" : " (optional)"}</span><input required={needsBatch} type="date" value={f.expiry_date} onChange={set("expiry_date")} className={small} /></label>
+            </>
+          ) : null}
           <label><span className="block text-xs text-ink-faint">Cost per unit</span><input required inputMode="decimal" value={f.unit_cost} onChange={set("unit_cost")} className={small} /></label>
           <label><span className="block text-xs text-ink-faint">MRP per unit</span><input inputMode="decimal" value={f.mrp} onChange={set("mrp")} className={small} /></label>
           <label><span className="block text-xs text-ink-faint">Sale price (default MRP)</span><input inputMode="decimal" value={f.sale_price} onChange={set("sale_price")} className={small} /></label>

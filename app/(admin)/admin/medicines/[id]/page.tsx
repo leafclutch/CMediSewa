@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireTenant } from "@/lib/auth/context";
 import { getItem, masterLists } from "@/lib/inventory/data";
 import { ItemForm } from "@/components/inventory/item-form";
@@ -13,6 +13,7 @@ export default async function EditItem({ params }: { params: Promise<{ id: strin
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [item, lists] = await Promise.all([getItem(ctx.tenantId, id), masterLists(ctx.tenantId)]);
   if (!item) notFound();
+  if (item.opticalProductId) redirect(`/admin/medicines/optical/${item.opticalProductId}`);
   return (
     <>
       <PageHeader title={item.name} subtitle="Edit the item. Pack sizes are fixed once it has stock." />

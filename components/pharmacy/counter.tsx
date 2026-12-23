@@ -5,6 +5,7 @@ import Link from "next/link";
 import { findPatient, holdStock, issueSale, type SaleLine } from "@/app/actions/pharmacy";
 import { getAdvance } from "@/app/actions/advances";
 import type { CounterItem, CounterService } from "@/lib/pharmacy/data";
+import type { StockMode } from "@/lib/auth/context";
 import type { PatientLite } from "@/lib/desk/data";
 import { Button } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
@@ -29,8 +30,8 @@ export type HoldStart = {
 };
 const HOLD_HOURS = [["24", "1 day"], ["48", "2 days"], ["72", "3 days"], ["168", "7 days"]] as const;
 
-export function CounterSale({ storeId, items, services, canOverride, canSellRx, allowCredit, prefill, hold }: {
-  storeId: string; items: CounterItem[]; services: CounterService[]; canOverride: boolean; canSellRx: boolean; allowCredit: boolean; prefill?: RxPrefill | null; hold?: HoldStart | null;
+export function CounterSale({ storeId, items, services, canOverride, canSellRx, allowCredit, prefill, hold, stockMode = "pharmacy" }: {
+  storeId: string; items: CounterItem[]; services: CounterService[]; canOverride: boolean; canSellRx: boolean; allowCredit: boolean; prefill?: RxPrefill | null; hold?: HoldStart | null; stockMode?: StockMode;
 }) {
   const key = useRef(crypto.randomUUID());
   const seq = useRef(0);
@@ -67,7 +68,10 @@ export function CounterSale({ storeId, items, services, canOverride, canSellRx, 
   const [pending, start] = useTransition();
 
   const item = (id: string) => items.find((i) => i.id === id);
-  const matches = q.trim().length < 2 ? [] : items.filter((i) => `${i.name} ${i.generic ?? ""} ${i.code} ${i.barcodes.map((b) => b.code).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8);
+  const subInfo = (i: CounterItem | undefined) => (!i ? "" : i.opticalKind
+    ? [i.category, i.company, i.opticalKind === "glasses" ? "Glasses" : i.opticalKind === "lens" ? "Lens" : "Accessory"].filter(Boolean).join(" · ")
+    : [i.generic, i.strength].filter(Boolean).join(" "));
+  const matches = q.trim().length < 2 ? [] : items.filter((i) => `${i.name} ${i.generic ?? ""} ${i.category ?? ""} ${i.company ?? ""} ${i.variantLabel ?? ""} ${i.code} ${i.barcodes.map((b) => b.code).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8);
   // A scanned barcode (exact match, then Enter) adds one of that unit, or one more if the line is there.
   const scan = (code: string) => {
     const c = code.trim().toLowerCase();
@@ -111,7 +115,8 @@ export function CounterSale({ storeId, items, services, canOverride, canSellRx, 
         if (need <= 0) break;
         const left = l.qty - (used.get(l.batch_id) ?? 0); if (left <= 0) continue;
         const take = Math.min(left, need); need -= take; used.set(l.batch_id, (used.get(l.batch_id) ?? 0) + take);
-        gross += take * l.price; lots.push(`${l.batch_no}${l.expiry_date ? ` (exp ${l.expiry_date.slice(0, 7)})` : ""} × ${take}`);
+        gross += take * l.price;
+        if (l.batch_no !== "NA" || l.expiry_date) lots.push(`${l.batch_no}${l.expiry_date ? ` (exp ${l.expiry_date.slice(0, 7)})` : ""} × ${take}`);
       }
       gross = Math.round(gross * 100) / 100; const net = gross * (1 - (Number(r.disc) || 0) / 100);
       return { gross, net, tax: it.vat ? Math.round(net * 13) / 100 : 0, lots, short: need > 0.0005 };
@@ -233,9 +238,10 @@ export function CounterSale({ storeId, items, services, canOverride, canSellRx, 
       {hold ? <p className="rounded-control bg-pine/5 px-3 py-2 text-[0.95rem]">Collecting hold {hold.holdNo}{hold.patient ? ` for ${hold.patient.full_name}` : hold.name ? ` for ${hold.name}` : ""}. Each line sells from the batch kept aside; reduce a quantity to take less, and the rest goes back to the shelf.</p> : null}
       {prefill ? <p className="rounded-control bg-pine/5 px-3 py-2 text-[0.95rem]">Dispensing {prefill.rxNumber} for {prefill.patient.full_name}. Choose the medicine for each line; reduce a quantity to dispense part.</p> : null}
       <div className="relative">
-        <label className="block"><span className="mb-1 block text-[0.95rem] font-medium">Add medicine or service</span>
-          <input ref={searchRef} value={q} onChange={(e) => { setQ(e.target.value); setHi(0); }} className={field} placeholder="Scan a barcode, or type a brand, generic or code" autoFocus={!prefill}
-            onKeyDown={onSearchKey} aria-label="Add medicine or service" role="combobox" aria-expanded={options.length > 0} aria-controls="counter-matches" /></label>
+        <label className="block"><span className="mb-1 block text-[0.95rem] font-medium">{stockMode === "optical" ? "Add glass, lens or service" : stockMode === "both" ? "Add item or service" : "Add medicine or service"}</span>
+          <input ref={searchRef} value={q} onChange={(e) => { setQ(e.target.value); setHi(0); }} className={field}
+            placeholder={stockMode === "optical" ? "Scan a barcode, or type company, category, frame or power" : "Scan a barcode, or type a brand, generic or code"} autoFocus={!prefill}
+            onKeyDown={onSearchKey} aria-label={stockMode === "optical" ? "Add glass, lens or service" : "Add medicine or service"} role="combobox" aria-expanded={options.length > 0} aria-controls="counter-matches" /></label>
         {options.length ? <p className="mt-1 text-sm text-ink-soft">↑ ↓ to choose, Enter to add{options[Math.min(hi, options.length - 1)] ? `: ${options[Math.min(hi, options.length - 1)]!.label}` : ""}</p>
           : rows.length && !q ? <p className="mt-1 text-sm text-ink-soft">Enter here goes to the payment.</p> : null}
         {matches.length || svcMatches.length ? (
@@ -243,13 +249,13 @@ export function CounterSale({ storeId, items, services, canOverride, canSellRx, 
             {matches.map((i, idx) => (
               <li key={i.id} className={cn(idx === hi && "bg-pine/10")} data-active={idx === hi || undefined}>{i.available <= 0 && !i.blocked ? (
                 <div className="px-4 py-2">
-                  <div className="flex justify-between gap-3"><span><span className="font-medium">{i.name}</span> <span className="text-[0.95rem] text-ink-soft">{[i.generic, i.strength].filter(Boolean).join(" ")}</span></span><span className="text-[0.95rem] text-alert">none in stock</span></div>
+                  <div className="flex justify-between gap-3"><span><span className="font-medium">{i.name}</span> <span className="text-[0.95rem] text-ink-soft">{subInfo(i)}</span></span><span className="text-[0.95rem] text-alert">none in stock</span></div>
                   {subsFor(i).length ? <div className="mt-1 flex flex-wrap items-center gap-2 text-[0.95rem]"><span className="text-ink-soft">Same medicine:</span>
                     {subsFor(i).slice(0, 4).map((s) => <button key={s.id} type="button" onClick={() => addItem(s)} className="rounded-control border border-pine/40 px-2 py-0.5 text-pine hover:bg-pine/5">{s.name} ({s.available} {s.units.find((u) => u.factor_to_base === 1)?.name ?? ""})</button>)}</div>
-                    : <div className="mt-1 text-[0.95rem] text-ink-soft">No other brand of the same medicine in stock.</div>}
+                    : i.opticalKind ? null : <div className="mt-1 text-[0.95rem] text-ink-soft">No other brand of the same medicine in stock.</div>}
                 </div>
               ) : <button type="button" disabled={i.blocked} onClick={() => addItem(i)} className="flex w-full justify-between gap-3 px-4 py-2 text-left hover:bg-pine/5 disabled:opacity-50">
-                <span><span className="font-medium">{i.name}</span> <span className="text-[0.95rem] text-ink-soft">{[i.generic, i.strength].filter(Boolean).join(" ")}</span>{i.rx_only ? <span className="ml-2 text-sm text-warn">Rx</span> : null}{i.blocked ? <span className="ml-2 text-sm text-alert">blocked</span> : null}</span>
+                <span><span className="font-medium">{i.name}</span> <span className="text-[0.95rem] text-ink-soft">{subInfo(i)}</span>{i.rx_only ? <span className="ml-2 text-sm text-warn">Rx</span> : null}{i.blocked ? <span className="ml-2 text-sm text-alert">blocked</span> : null}</span>
                 <span className="text-[0.95rem] text-ink-soft">{i.available} {i.units[0]?.name}{i.lots[0]?.expiry_date ? `, exp ${i.lots[0].expiry_date.slice(0, 7)}` : ""}</span>
               </button>}</li>
             ))}
@@ -284,7 +290,7 @@ export function CounterSale({ storeId, items, services, canOverride, canSellRx, 
                       <select value={r.itemId} onChange={(e) => { const x = item(e.target.value); set(r.key, { itemId: e.target.value, unitId: x?.units[0]?.id ?? "", batchId: "" }); }} className={field}>
                         <option value="">Choose</option>{(r.prescribedId && item(r.prescribedId) ? [item(r.prescribedId)!, ...items.filter((x) => x.id !== r.prescribedId && item(r.prescribedId!)!.equiv && x.equiv === item(r.prescribedId!)!.equiv)] : items)
                           .filter((x) => !x.blocked).map((x) => <option key={x.id} value={x.id}>{x.name}{x.generic ? ` (${x.generic})` : ""}{x.id === r.prescribedId ? " · prescribed" : ""}{x.available <= 0 ? " · none in stock" : ""}</option>)}</select></label>
-                  ) : <div><div className="font-medium">{it?.name}</div><div className="text-[0.95rem] text-ink-soft">{[it?.generic, it?.strength].filter(Boolean).join(" ")}{it?.rx_only ? " · needs a prescription" : ""}</div></div>}
+                  ) : <div><div className="font-medium">{it?.name}</div><div className="text-[0.95rem] text-ink-soft">{subInfo(it)}{it?.rx_only ? " · needs a prescription" : ""}</div></div>}
                   <label><span className="block text-sm text-ink-soft">Qty</span><input type="number" min={0.001} step="any" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} data-qty-for={r.key} aria-label={`Quantity of ${it?.name ?? "medicine"}`} className={field} /></label>
                   <label><span className="block text-sm text-ink-soft">Unit</span>
                     <select value={r.unitId} onChange={(e) => set(r.key, { unitId: e.target.value })} disabled={Boolean(r.held)} className={field}>{it?.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
@@ -314,7 +320,7 @@ export function CounterSale({ storeId, items, services, canOverride, canSellRx, 
             );
           })}
         </ul>
-      ) : <p className="text-ink-soft">Search above to add medicines. Expired and blocked batches are never offered.</p>}
+      ) : <p className="text-ink-soft">{stockMode === "optical" ? "Search above by company, category, frame or power to add items." : "Search above to add medicines. Expired and blocked batches are never offered."}</p>}
 
       <datalist id="sub-reasons">{SUB_REASONS.map((s) => <option key={s} value={s} />)}</datalist>
       {needsExt ? (

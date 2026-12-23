@@ -1,6 +1,7 @@
 import "server-only";
 import { serviceClient } from "@/lib/supabase/service";
-import { listItems, listStores, packText, stockInStore, type Unit } from "@/lib/inventory/data";
+import { listItems, listStores, packText, stockInStore, type OpticalKind, type Unit } from "@/lib/inventory/data";
+import type { StockMode } from "@/lib/auth/context";
 
 // Pharmacy counter reads (B7a). Writes go through issue_counter_sale (app/actions/pharmacy.ts).
 
@@ -13,10 +14,11 @@ const rows = <T,>(r: { data: unknown; error: { message: string } | null }, what:
 export async function counterStores(tenantId: string, memberId: string) {
   const { stores } = await listStores(tenantId);
   const db = serviceClient();
-  const out: { id: string; name: string }[] = [];
-  for (const s of stores.filter((x) => x.is_active && x.is_sellable)) {
+  const out: { id: string; name: string; kind: string }[] = [];
+  const order: Record<string, number> = { pharmacy: 0, optical: 1, main: 2 };
+  for (const s of stores.filter((x) => x.is_active && x.is_sellable).sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9) || a.name.localeCompare(b.name))) {
     const { data } = await db.rpc("store_access", { p_tenant: tenantId, p_member: memberId, p_store: s.id });
-    if (data && data !== "view") out.push({ id: s.id, name: s.name });
+    if (data && data !== "view") out.push({ id: s.id, name: s.name, kind: s.kind });
   }
   return out;
 }
@@ -24,6 +26,7 @@ export async function counterStores(tenantId: string, memberId: string) {
 export type CounterLot = { batch_id: string; batch_no: string; expiry_date: string | null; qty: number; price: number };
 export type CounterItem = {
   id: string; name: string; generic: string | null; strength: string | null; code: string; schedule: string | null;
+  category: string | null; company: string | null; opticalKind: OpticalKind | null; variantLabel: string | null;
   rx_only: boolean; blocked: boolean; loose: boolean; vat: boolean; units: Unit[]; lots: CounterLot[]; available: number;
   /** D-147: same value = same medicine (generic, strength, form); null for combinations or no generic. Mirrors medicine_equivalent(). */
   equiv: string | null;
@@ -32,7 +35,7 @@ export type CounterItem = {
 
 /** What can be sold in a store: items with sellable lots (unexpired beyond the sale margin,
  *  active), earliest expiry first, exactly as allocate_stock will take them. */
-export async function counterStock(tenantId: string, storeId: string): Promise<CounterItem[]> {
+export async function counterStock(tenantId: string, storeId: string, storeKind?: string): Promise<CounterItem[]> {
   const db = serviceClient();
   const [items, lots, md, it, set, tz, bc, rs] = await Promise.all([
     listItems(tenantId),
@@ -58,13 +61,20 @@ export async function counterStock(tenantId: string, storeId: string): Promise<C
     return `${m.generic_id}|${strength}|${m.dosage_form ?? ""}`;
   };
   const flags = rows<{ id: string; allow_loose_sale: boolean; tax_category: string }>(it, "items");
-  return items.filter((i) => i.is_active).map((i) => {
+  return items.filter((i) => {
+    if (!i.is_active) return false;
+    // Separate optical vs pharmacy catalogues per counter when in dedicated stores (keep anything already stocked in this store).
+    if (storeKind === "optical" && !i.optical && !lots.some((l) => l.item_id === i.id)) return false;
+    if (storeKind === "pharmacy" && i.optical && !lots.some((l) => l.item_id === i.id)) return false;
+    return true;
+  }).map((i) => {
     const sell = lots.filter((l) => l.item_id === i.id && l.status === "active" && (!l.expiry_date || l.expiry_date > limit))
       .sort((a, b) => (a.expiry_date ?? "9999").localeCompare(b.expiry_date ?? "9999"))
       .map((l) => ({ batch_id: l.batch_id, batch_no: l.batch_no, expiry_date: l.expiry_date, qty: Math.max(0, Math.round((l.qty_on_hand - (held.get(l.batch_id) ?? 0)) * 1000) / 1000), price: l.sale_price_base }));
     const f = flags.find((x) => x.id === i.id);
     return {
       id: i.id, name: i.name, generic: i.generic, strength: i.strength, code: i.item_code, schedule: i.schedule_class,
+      category: i.category, company: i.manufacturer, opticalKind: i.optical?.product_kind ?? null, variantLabel: i.optical?.variant_label ?? null,
       rx_only: rx.find((x) => x.item_id === i.id)?.requires_prescription ?? false,
       blocked: i.schedule_class === "controlled" || i.schedule_class === "narcotic",
       loose: f?.allow_loose_sale ?? false, vat: f?.tax_category === "vat13",
@@ -112,8 +122,8 @@ export type BillDetail = {
   external_rx: { prescriber_name: string; prescriber_reg_no: string | null; facility: string | null; rx_date: string } | null;
   patient_id: string | null; outstanding: number; same_day: boolean; void_reason: string | null;
   returns: { id: string; return_no: string; total: number; settlement: string; created_at: string; reason: string }[];
-  /** Printing: the clinic's receipt paper (Settings) and how the bill was paid. */
-  paper: "80mm" | "58mm" | "a5" | "a4"; paidBy: string[]; mrn: string | null; patientName: string | null;
+  /** Printing: the clinic's receipt paper (Settings), stock mode, and how the bill was paid. */
+  paper: "80mm" | "58mm" | "a5" | "a4"; stockMode: StockMode; hasStockLines: boolean; paidBy: string[]; mrn: string | null; patientName: string | null;
 };
 export async function getBill(tenantId: string, id: string): Promise<BillDetail | null> {
   const db = serviceClient();
@@ -140,13 +150,15 @@ export async function getBill(tenantId: string, id: string): Promise<BillDetail 
   const payIds = rows<{ amount: number; payment_id: string }>(await db.from("payment_allocations").select("amount, payment_id").eq("tenant_id", tenantId).eq("invoice_id", id), "allocations for print").map((x) => x.payment_id);
   const [pays, setRow] = await Promise.all([
     payIds.length ? db.from("payments").select("cash_amount, online_amount, online_channel, advance_amount").eq("tenant_id", tenantId).in("id", payIds) : Promise.resolve({ data: [] }),
-    db.from("tenant_settings").select("print_paper_width").eq("tenant_id", tenantId).maybeSingle(),
+    db.from("tenant_settings").select("print_paper_width, stock_mode").eq("tenant_id", tenantId).maybeSingle(),
   ]);
   const CH: Record<string, string> = { esewa: "eSewa", khalti: "Khalti", fonepay: "Fonepay", bank_transfer: "Bank transfer", card: "Card", other: "Online" };
   const paidBy = [...new Set(((pays.data ?? []) as { cash_amount: number; online_amount: number; online_channel: string | null; advance_amount: number | null }[])
     .flatMap((x) => [Number(x.cash_amount) > 0 ? "Cash" : "", Number(x.online_amount) > 0 ? CH[x.online_channel ?? "other"] ?? "Online" : "", Number(x.advance_amount ?? 0) !== 0 ? "Advance" : ""]).filter(Boolean))];
-  const paperRaw = (setRow.data as { print_paper_width: string } | null)?.print_paper_width;
+  const settingsData = setRow.data as { print_paper_width: string; stock_mode?: StockMode } | null;
+  const paperRaw = settingsData?.print_paper_width;
   const paper = (["80mm", "58mm", "a5", "a4"].includes(paperRaw ?? "") ? paperRaw : "80mm") as BillDetail["paper"];
+  const stockMode: StockMode = settingsData?.stock_mode ?? "pharmacy";
   const prof = bp.data as { name: string; legal_name: string; pan_vat_no: string | null; address: string | null; phone: string | null; receipt_footer: string | null } | null;
   return {
     id: h.id, invoice_no: h.invoice_no, fiscal_year: h.fiscal_year, issued_at: h.issued_at, status: h.status, title: h.title ?? null,
@@ -158,10 +170,14 @@ export async function getBill(tenantId: string, id: string): Promise<BillDetail 
     lines: lines.map((x) => ({
       n: x.line_no, text: x.substitution_reason ? `${x.description} (in place of the prescribed brand: ${x.substitution_reason})` : x.description, qty: Number(x.qty), unit: un.find((u) => u.id === x.unit_id)?.name ?? "", price: Number(x.unit_price),
       discount: Number(x.discount_amount), tax: Number(x.tax_amount), total: Number(x.line_total),
-      lots: allocs.filter((a) => a.invoice_line_id === x.id).map((a) => { const b = bt.find((y) => y.id === a.batch_id); return b ? `${b.batch_no}${b.expiry_date ? ` exp ${b.expiry_date.slice(0, 7)}` : ""}` : ""; }).join(", "),
+      lots: allocs.filter((a) => a.invoice_line_id === x.id).map((a) => {
+        const b = bt.find((y) => y.id === a.batch_id);
+        if (!b || (b.batch_no === "NA" && !b.expiry_date)) return "";
+        return `${b.batch_no}${b.expiry_date ? ` exp ${b.expiry_date.slice(0, 7)}` : ""}`;
+      }).filter(Boolean).join(", "),
     })),
     external_rx: ex.data as BillDetail["external_rx"],
-    patient_id: h.patient_id, void_reason: h.void_reason, paper, paidBy, mrn: p?.mrn ?? null, patientName: p?.full_name ?? null,
+    patient_id: h.patient_id, void_reason: h.void_reason, paper, stockMode, hasStockLines: allocs.length > 0, paidBy, mrn: p?.mrn ?? null, patientName: p?.full_name ?? null,
     outstanding: Number((await db.rpc("invoice_outstanding", { p_invoice: id })).data ?? 0),
     same_day: await sameBusinessDay(tenantId, h.issued_at),
     returns: rows<{ id: string; return_no: string; total: number; settlement: string; created_at: string; reason: string }>(
@@ -244,7 +260,8 @@ export async function stockStores(tenantId: string, memberId: string) {
   const { stores } = await listStores(tenantId);
   const db = serviceClient();
   const out: { id: string; name: string; kind: string; access: string }[] = [];
-  for (const s of stores.filter((x) => x.is_active)) {
+  const order: Record<string, number> = { pharmacy: 0, optical: 1, main: 2, quarantine: 9 };
+  for (const s of stores.filter((x) => x.is_active).sort((a, b) => (order[a.kind] ?? 5) - (order[b.kind] ?? 5) || a.name.localeCompare(b.name))) {
     const { data } = await db.rpc("store_access", { p_tenant: tenantId, p_member: memberId, p_store: s.id });
     if (data) out.push({ id: s.id, name: s.name, kind: s.kind, access: String(data) });
   }

@@ -5,37 +5,43 @@ import { useRouter } from "next/navigation";
 import { batchOnFile, postPurchase } from "@/app/actions/purchasing";
 import { findItems } from "@/app/actions/inventory";
 import type { ItemRow } from "@/lib/inventory/data";
+import type { StockMode } from "@/lib/auth/context";
 import { Button } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
 
 const f = "w-full rounded-control border border-line-strong bg-surface px-2 py-1.5 text-sm text-ink placeholder:text-ink-faint";
 const lbl = "mb-1 block text-sm font-medium";
 const npr = (n: number) => `Rs. ${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const needsBatch = (it: ItemRow) => it.item_type === "medicine" || it.track_expiry;
 export type PoPrefill = { poId: string; poNo: string; vendorId: string; storeId: string; lines: { po_line_id: string; item: ItemRow; unit_id: string; qty: number; unit_cost: number | null }[] };
 type Row = { po_line_id?: string; item: ItemRow; unit_id: string; qty: string; free_qty: string; unit_cost: string; discount_pct: string; tax_rate: number; batch_no: string; expiry_date: string; mrp: string; short_expiry_reason: string;
   /** D-151: the same batch of this medicine already on file (looked up for knownFor = "item:batch"). */
   known?: { expiry_date: string | null; mrp_base: number | null } | null; knownFor?: string };
 
-function Picker({ onPick }: { onPick: (i: ItemRow) => void }) {
+function Picker({ onPick, stockMode }: { onPick: (i: ItemRow) => void; stockMode: StockMode }) {
   const [q, setQ] = useState("");
   const [list, setList] = useState<ItemRow[]>([]);
   const [looked, setLooked] = useState("");
+  const scope = stockMode === "optical" ? "optical" : stockMode === "pharmacy" ? "pharmacy" : "all";
   useEffect(() => {
     if (q.trim().length < 2) return;
     let live = true;
-    const t = setTimeout(() => findItems(q).then((r) => { if (live) { setList(r); setLooked(q.trim()); } }), 250);
+    const t = setTimeout(() => findItems(q, scope).then((r) => { if (live) { setList(r); setLooked(q.trim()); } }), 250);
     return () => { live = false; clearTimeout(t); };
-  }, [q]);
+  }, [q, scope]);
   return (
     <div className="relative max-w-md">
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add an item: type its name, generic or code" aria-label="Add an item" className={f} />
+      <input value={q} onChange={(e) => setQ(e.target.value)}
+        placeholder={stockMode === "optical" ? "Add a glass or lens: type company, category, frame or power" : "Add an item: type its name, generic or code"}
+        aria-label="Add an item" className={f} />
       {q.trim().length >= 2 && looked === q.trim() && !list.length ? (
-        <p className="mt-1 text-sm text-ink-soft">No item matches &quot;{q.trim()}&quot;. <a href="/admin/medicines/new" target="_blank" rel="noreferrer" className="text-pine underline">Add it in Medicines</a> (opens a new tab), then type it again here.</p>
+        <p className="mt-1 text-sm text-ink-soft">No item matches &quot;{q.trim()}&quot;. <a href={stockMode === "optical" ? "/admin/medicines/optical/new" : "/admin/medicines/new"} target="_blank" rel="noreferrer" className="text-pine underline">Add it in {stockMode === "optical" ? "Products" : "Medicines"}</a> (opens a new tab), then type it again here.</p>
       ) : null}
       {q.trim().length >= 2 && list.length ? (
         <ul className="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-control border border-line bg-surface shadow-lg">
           {list.map((i) => <li key={i.id}><button type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-sunken" onClick={() => { onPick(i); setQ(""); setList([]); }}>
-            {i.name} <span className="text-ink-faint">{[i.generic, i.strength].filter(Boolean).join(" ")}</span></button></li>)}
+            <span className="font-medium">{i.name}</span>{" "}
+            <span className="text-ink-faint">{i.optical ? [i.category, i.manufacturer].filter(Boolean).join(" · ") : [i.generic, i.strength].filter(Boolean).join(" ")}</span></button></li>)}
         </ul>
       ) : null}
     </div>
@@ -44,10 +50,12 @@ function Picker({ onPick }: { onPick: (i: ItemRow) => void }) {
 
 /** Enter a vendor bill (W-41). Totals shown here are an estimate; the database computes the
  *  real ones from the lines. Each line becomes a new lot in the receiving store. */
-export function PurchaseForm({ vendors, stores, defaultVendor, today, po }: { vendors: { id: string; name: string }[]; stores: { id: string; name: string }[]; defaultVendor?: string; today: string; po?: PoPrefill | null }) {
+export function PurchaseForm({ vendors, stores, defaultVendor, today, po, stockMode = "pharmacy" }: { vendors: { id: string; name: string }[]; stores: { id: string; name: string; kind?: string }[]; defaultVendor?: string; today: string; po?: PoPrefill | null; stockMode?: StockMode }) {
   const router = useRouter();
   const [vendorId, setVendorId] = useState(po?.vendorId ?? defaultVendor ?? vendors[0]?.id ?? "");
-  const [storeId, setStoreId] = useState(po?.storeId ?? stores[0]?.id ?? "");
+  const [storeId, setStoreId] = useState(po?.storeId ?? (stockMode === "optical" ? stores.find((s) => s.kind === "optical")?.id : stores[0]?.id) ?? stores[0]?.id ?? "");
+  const activeStoreKind = stores.find((s) => s.id === storeId)?.kind;
+  const effectiveMode: StockMode = activeStoreKind === "optical" ? "optical" : stockMode === "both" && activeStoreKind === "pharmacy" ? "pharmacy" : stockMode;
   const [billNo, setBillNo] = useState("");
   const [billDate, setBillDate] = useState(today);
   const [rows, setRows] = useState<Row[]>(po ? po.lines.map((l) => ({
@@ -130,63 +138,80 @@ export function PurchaseForm({ vendors, stores, defaultVendor, today, po }: { ve
 
       <section className="space-y-3 rounded-panel border border-line bg-surface p-5">
         <h2 className="font-semibold">Items on the bill</h2>
-        {rows.length ? (
-          <div className="hidden grid-cols-[1.5fr_0.9fr_1fr_0.8fr_0.55fr_0.55fr_0.75fr_0.55fr_0.8fr_0.7fr_0.95fr_auto] gap-2 px-1 text-xs text-ink-faint xl:grid">
-            <span>Item</span><span>Batch</span><span>Expiry</span><span>Unit</span><span>Qty</span><span>Free</span><span>Rate</span><span>Disc %</span><span>VAT</span><span>MRP</span><span className="text-right">Amount</span><span />
-          </div>
-        ) : null}
-        {rows.map((r, i) => (
-          <div key={i} className={cn("grid grid-cols-2 gap-2 rounded-control border p-2 xl:grid-cols-[1.5fr_0.9fr_1fr_0.8fr_0.55fr_0.55fr_0.75fr_0.55fr_0.8fr_0.7fr_0.95fr_auto] xl:border-0 xl:p-0", badLine === i + 1 ? "border-alert" : "border-line")}>
-            <span className="col-span-2 self-center truncate text-sm font-medium xl:col-span-1">{r.item.name}</span>
-            {/* Batch number first: it is the first thing read off the vendor's bill (owner) */}
-            <input value={r.batch_no} onChange={(e) => set(i, { batch_no: e.target.value.toUpperCase() })} onBlur={() => void lookBatch(i)} placeholder="Batch" aria-label="Batch number" className={f}
-              autoFocus={focusRow === i} />
-            <input value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} type="date" aria-label="Expiry date" className={f} />
-            <select value={r.unit_id} onChange={(e) => set(i, { unit_id: e.target.value })} aria-label="Unit" className={f}>{r.item.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
-            <input value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} inputMode="decimal" placeholder="Qty" aria-label="Quantity" className={f} />
-            <input value={r.free_qty} onChange={(e) => set(i, { free_qty: e.target.value })} inputMode="decimal" placeholder="0" aria-label="Free quantity" className={f} />
-            <input value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })} inputMode="decimal" placeholder="Rate" aria-label="Rate per unit" className={f} />
-            <input value={r.discount_pct} onChange={(e) => set(i, { discount_pct: e.target.value })} inputMode="decimal" placeholder="0" aria-label="Discount percent" className={f} />
-            <select value={r.tax_rate} onChange={(e) => set(i, { tax_rate: Number(e.target.value) })} aria-label="VAT" className={f}><option value={0}>0%</option><option value={13}>13%</option></select>
-            <input value={r.mrp} onChange={(e) => set(i, { mrp: e.target.value })} inputMode="decimal" placeholder="MRP" aria-label="MRP per unit" className={f} />
-            {/* What this line costs: qty × rate, less its discount, plus its VAT */}
-            <span className="col-span-2 flex items-baseline justify-between gap-2 self-center text-sm xl:col-span-1 xl:block xl:text-right" data-testid="line-amount">
-              <span className="text-ink-faint xl:hidden">Amount</span>
-              <span className="font-medium tabular-nums">{npr(calc[i]!.net + calc[i]!.tax)}</span>
-              {calc[i]!.tax || Number(r.discount_pct) ? <span className="block text-xs text-ink-faint">{Number(r.discount_pct) ? `−${Number(r.discount_pct)}%` : ""}{calc[i]!.tax ? ` +VAT ${npr(calc[i]!.tax)}` : ""}</span> : null}
-            </span>
-            <button type="button" aria-label="Remove line" className="px-2 text-ink-faint hover:text-alert" onClick={() => setRows(rows.filter((_, j) => j !== i))}>×</button>
-            {r.known && r.knownFor === `${r.item.id}:${r.batch_no.trim()}` ? (() => {
-              const k = r.known;
-              const unit = r.item.units.find((u) => u.id === r.unit_id);
-              const mrpUnit = k.mrp_base === null ? null : Math.round(k.mrp_base * Number(unit?.factor_to_base ?? 1) * 100) / 100;
-              const expiryOff = Boolean(k.expiry_date && r.expiry_date && r.expiry_date !== k.expiry_date);
-              const mrpOff = mrpUnit !== null && Number(r.mrp) > 0 && Math.abs(Number(r.mrp) - mrpUnit) > 0.005;
-              return (
-                <p className="col-span-2 flex flex-wrap gap-x-4 gap-y-0.5 px-1 text-sm xl:col-span-12" data-testid="batch-known">
-                  <span className="text-ink-soft">Batch {r.batch_no.trim()} is on file{k.expiry_date ? `: expiry ${k.expiry_date}` : ""}{mrpUnit !== null ? `, MRP Rs. ${mrpUnit} per ${unit?.name ?? "unit"}` : ""}.</span>
-                  {expiryOff ? <span className="font-medium text-alert">The expiry differs from this batch on file ({k.expiry_date}). One batch has one expiry: check the label.</span> : null}
-                  {mrpOff ? <span className="font-medium text-warn">MRP changed: this batch was Rs. {mrpUnit} per {unit?.name ?? "unit"}. Check the price on the pack.</span> : null}
-                </p>
-              );
-            })() : null}
-            {unitCost[i] ? (
-              <p className="col-span-2 flex flex-wrap gap-x-4 gap-y-0.5 px-1 text-sm xl:col-span-12" data-testid="item-cost">
-                <span><span className="text-ink-soft">Item cost:</span> <strong className="tabular-nums">{money4(unitCost[i]!.perUnit)}</strong> per {unitCost[i]!.unit}
-                  {!unitCost[i]!.isBase ? <span className="text-ink-soft"> = <span className="tabular-nums">{money4(unitCost[i]!.perBase)}</span> per {unitCost[i]!.base}</span> : null}</span>
-                {unitCost[i]!.free ? <span className="text-ink-soft">free units included</span> : null}
-                {bd ? <span className="text-ink-soft">after its share of the bill discount</span> : null}
-                {unitCost[i]!.margin !== null ? (
-                  <span className={unitCost[i]!.margin! < 0 ? "font-medium text-alert" : "text-ink-soft"}>
-                    MRP margin <span className="tabular-nums">{unitCost[i]!.margin}%</span>{unitCost[i]!.margin! < 0 ? " (costs more than the MRP)" : ""}</span>
-                ) : null}
-              </p>
-            ) : null}
-            {badLine === i + 1 && error?.includes("shelf life") ? (
-              <input value={r.short_expiry_reason} onChange={(e) => set(i, { short_expiry_reason: e.target.value })} placeholder="Why accept a short expiry?" className={cn(f, "col-span-2 xl:col-span-12")} />
-            ) : null}
-          </div>
-        ))}
+        {(() => {
+          const showBatch = effectiveMode === "pharmacy" || rows.some((r) => needsBatch(r.item));
+          const cols = showBatch
+            ? "xl:grid-cols-[1.5fr_0.9fr_1fr_0.8fr_0.55fr_0.55fr_0.75fr_0.55fr_0.8fr_0.7fr_0.95fr_auto]"
+            : "xl:grid-cols-[2.2fr_0.8fr_0.65fr_0.65fr_0.85fr_0.65fr_0.85fr_0.8fr_1fr_auto]";
+          return (
+            <>
+              {rows.length ? (
+                <div className={cn("hidden gap-2 px-1 text-xs text-ink-faint xl:grid", cols)}>
+                  <span>Item</span>{showBatch ? <><span>Batch</span><span>Expiry</span></> : null}<span>Unit</span><span>Qty</span><span>Free</span><span>Rate</span><span>Disc %</span><span>VAT</span><span>MRP</span><span className="text-right">Amount</span><span />
+                </div>
+              ) : null}
+              {rows.map((r, i) => {
+                const reqBatch = needsBatch(r.item);
+                return (
+                  <div key={i} className={cn("grid grid-cols-2 gap-2 rounded-control border p-2 xl:border-0 xl:p-0", cols, badLine === i + 1 ? "border-alert" : "border-line")}>
+                    <span className="col-span-2 self-center truncate text-sm font-medium xl:col-span-1">{r.item.name}</span>
+                    {showBatch ? (
+                      <>
+                        {/* Batch number first for medicines: it is the first thing read off the vendor's bill (owner) */}
+                        <input value={r.batch_no} onChange={(e) => set(i, { batch_no: e.target.value.toUpperCase() })} onBlur={() => void lookBatch(i)} placeholder={reqBatch ? "Batch" : "Optional"} aria-label="Batch number" className={f}
+                          autoFocus={focusRow === i && reqBatch} />
+                        <input value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} type="date" aria-label="Expiry date" className={f} />
+                      </>
+                    ) : null}
+                    <select value={r.unit_id} onChange={(e) => set(i, { unit_id: e.target.value })} aria-label="Unit" className={f}>{r.item.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+                    <input value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} inputMode="decimal" placeholder="Qty" aria-label="Quantity" className={f} autoFocus={focusRow === i && !reqBatch} />
+                    <input value={r.free_qty} onChange={(e) => set(i, { free_qty: e.target.value })} inputMode="decimal" placeholder="0" aria-label="Free quantity" className={f} />
+                    <input value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })} inputMode="decimal" placeholder="Rate" aria-label="Rate per unit" className={f} />
+                    <input value={r.discount_pct} onChange={(e) => set(i, { discount_pct: e.target.value })} inputMode="decimal" placeholder="0" aria-label="Discount percent" className={f} />
+                    <select value={r.tax_rate} onChange={(e) => set(i, { tax_rate: Number(e.target.value) })} aria-label="VAT" className={f}><option value={0}>0%</option><option value={13}>13%</option></select>
+                    <input value={r.mrp} onChange={(e) => set(i, { mrp: e.target.value })} inputMode="decimal" placeholder="MRP" aria-label="MRP per unit" className={f} />
+                    {/* What this line costs: qty × rate, less its discount, plus its VAT */}
+                    <span className="col-span-2 flex items-baseline justify-between gap-2 self-center text-sm xl:col-span-1 xl:block xl:text-right" data-testid="line-amount">
+                      <span className="text-ink-faint xl:hidden">Amount</span>
+                      <span className="font-medium tabular-nums">{npr(calc[i]!.net + calc[i]!.tax)}</span>
+                      {calc[i]!.tax || Number(r.discount_pct) ? <span className="block text-xs text-ink-faint">{Number(r.discount_pct) ? `−${Number(r.discount_pct)}%` : ""}{calc[i]!.tax ? ` +VAT ${npr(calc[i]!.tax)}` : ""}</span> : null}
+                    </span>
+                    <button type="button" aria-label="Remove line" className="px-2 text-ink-faint hover:text-alert" onClick={() => setRows(rows.filter((_, j) => j !== i))}>×</button>
+                    {r.known && r.knownFor === `${r.item.id}:${r.batch_no.trim()}` ? (() => {
+                      const k = r.known;
+                      const unit = r.item.units.find((u) => u.id === r.unit_id);
+                      const mrpUnit = k.mrp_base === null ? null : Math.round(k.mrp_base * Number(unit?.factor_to_base ?? 1) * 100) / 100;
+                      const expiryOff = Boolean(k.expiry_date && r.expiry_date && r.expiry_date !== k.expiry_date);
+                      const mrpOff = mrpUnit !== null && Number(r.mrp) > 0 && Math.abs(Number(r.mrp) - mrpUnit) > 0.005;
+                      return (
+                        <p className="col-span-2 flex flex-wrap gap-x-4 gap-y-0.5 px-1 text-sm xl:col-span-full" data-testid="batch-known">
+                          <span className="text-ink-soft">Batch {r.batch_no.trim()} is on file{k.expiry_date ? `: expiry ${k.expiry_date}` : ""}{mrpUnit !== null ? `, MRP Rs. ${mrpUnit} per ${unit?.name ?? "unit"}` : ""}.</span>
+                          {expiryOff ? <span className="font-medium text-alert">The expiry differs from this batch on file ({k.expiry_date}). One batch has one expiry: check the label.</span> : null}
+                          {mrpOff ? <span className="font-medium text-warn">MRP changed: this batch was Rs. {mrpUnit} per {unit?.name ?? "unit"}. Check the price on the pack.</span> : null}
+                        </p>
+                      );
+                    })() : null}
+                    {unitCost[i] ? (
+                      <p className="col-span-2 flex flex-wrap gap-x-4 gap-y-0.5 px-1 text-sm xl:col-span-full" data-testid="item-cost">
+                        <span><span className="text-ink-soft">Item cost:</span> <strong className="tabular-nums">{money4(unitCost[i]!.perUnit)}</strong> per {unitCost[i]!.unit}
+                          {!unitCost[i]!.isBase ? <span className="text-ink-soft"> = <span className="tabular-nums">{money4(unitCost[i]!.perBase)}</span> per {unitCost[i]!.base}</span> : null}</span>
+                        {unitCost[i]!.free ? <span className="text-ink-soft">free units included</span> : null}
+                        {bd ? <span className="text-ink-soft">after its share of the bill discount</span> : null}
+                        {unitCost[i]!.margin !== null ? (
+                          <span className={unitCost[i]!.margin! < 0 ? "font-medium text-alert" : "text-ink-soft"}>
+                            MRP margin <span className="tabular-nums">{unitCost[i]!.margin}%</span>{unitCost[i]!.margin! < 0 ? " (costs more than the MRP)" : ""}</span>
+                        ) : null}
+                      </p>
+                    ) : null}
+                    {badLine === i + 1 && error?.includes("shelf life") ? (
+                      <input value={r.short_expiry_reason} onChange={(e) => set(i, { short_expiry_reason: e.target.value })} placeholder="Why accept a short expiry?" className={cn(f, "col-span-2 xl:col-span-full")} />
+                    ) : null}
+                  </div>
+                );
+              })}
+            </>
+          );
+        })()}
         {rows.length ? (
           <div className="flex flex-wrap items-baseline justify-end gap-x-6 gap-y-1 border-t border-line pt-3 text-[0.95rem]" data-testid="items-total">
             <span className="text-ink-soft">{rows.length} item{rows.length === 1 ? "" : "s"}</span>
@@ -195,7 +220,7 @@ export function PurchaseForm({ vendors, stores, defaultVendor, today, po }: { ve
             {bd ? <span className="text-ink-soft">after the bill discount <span className="font-semibold tabular-nums text-ink">{npr(total)}</span></span> : null}
           </div>
         ) : null}
-        <Picker onPick={(it) => { setFocusRow(rows.length); setRows([...rows, {
+        <Picker stockMode={effectiveMode} onPick={(it) => { setFocusRow(rows.length); setRows([...rows, {
           item: it, unit_id: (it.units.find((u) => u.can_purchase && !u.is_base) ?? it.units[0])!.id, qty: "", free_qty: "", unit_cost: "", discount_pct: "", tax_rate: 0,
           batch_no: "", expiry_date: "", mrp: "", short_expiry_reason: "",
         }]); }} />
@@ -236,7 +261,7 @@ export function PurchaseForm({ vendors, stores, defaultVendor, today, po }: { ve
           : null;
         if (missing) { setError(missing); return; }
         if (over) { setError("You've entered more paid than the bill total. Enter only what you pay for this bill."); return; }
-        const n = rows.findIndex((r) => !(Number(r.qty) > 0) || r.unit_cost === "" || (r.item.item_type === "medicine" && (!r.batch_no.trim() || !r.expiry_date)));
+        const n = rows.findIndex((r) => !(Number(r.qty) > 0) || r.unit_cost === "" || (needsBatch(r.item) && (!r.batch_no.trim() || !r.expiry_date)));
         if (n >= 0) {
           const r = rows[n]!;
           setBadLine(n + 1);
