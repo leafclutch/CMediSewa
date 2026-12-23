@@ -83,6 +83,8 @@ async function main() {
         }
       }
       if (!pending.length) console.log("  nothing to do");
+      // Self-hosted Supabase PostgREST caches the schema at boot; notify it to reload after every deploy/migrate.
+      await c.query(`notify pgrst, 'reload schema'`).catch(() => {});
       return;
     }
 
