@@ -1,4 +1,5 @@
-import { ADMIN_NAV, type NavGroup } from "@/lib/nav";
+import { adminNavFor, type NavGroup } from "@/lib/nav";
+import type { StockMode } from "@/lib/auth/context";
 import { NavLink } from "./nav-link";
 import { TenantBar, type TenantBarProps } from "./tenant-bar";
 import { MobileDrawer } from "./mobile-drawer";
@@ -25,10 +26,10 @@ function Sidebar({ groups }: { groups: NavGroup[] }) {
 
 /** Admin area: back-office for the tenant admin and permitted staff (D-56, D-28). */
 export function AdminShell({
-  children, bar, permissions, modules,
-}: { children: React.ReactNode; bar: Omit<TenantBarProps, "menu">; permissions: string[]; modules: string[] }) {
+  children, bar, permissions, modules, stockMode = "pharmacy",
+}: { children: React.ReactNode; bar: Omit<TenantBarProps, "menu">; permissions: string[]; modules: string[]; stockMode?: StockMode }) {
   // Navigation = guards: an item shows only if its module is on and the member holds its key.
-  const groups = ADMIN_NAV.map((g) => ({
+  const groups = adminNavFor(stockMode).map((g) => ({
     ...g,
     items: g.items.filter((i) => (!i.module || modules.includes(i.module)) && (!i.permission || permissions.includes(i.permission))
       && (!i.anyOf || i.anyOf.some((k) => permissions.includes(k)))),

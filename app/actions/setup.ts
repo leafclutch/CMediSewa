@@ -121,6 +121,8 @@ export async function saveOperatingSettings(fd: FormData): Promise<FormResult> {
   row.consultation_billing_point = pick("consultation_billing_point", ["check_in", "checkout", "none"]);
   row.pin_policy = pick("pin_policy", ["off", "allowed", "required"]);
   row.print_paper_width = pick("print_paper_width", ["58mm", "80mm", "a5", "a4"]);
+  const sm = s(fd, "stock_mode");
+  if (sm) row.stock_mode = pick("stock_mode", ["pharmacy", "optical", "both"]);
   if (Object.values(row).includes(null)) return { ok: false, error: "Choose a value for every option." };
   row.auto_confirm_online = on(fd, "auto_confirm_online");
   // Billing rules: dues need allow_credit (and the allow_credit key) within the per-patient limit;
@@ -140,10 +142,12 @@ export async function saveOperatingSettings(fd: FormData): Promise<FormResult> {
     if (!Number.isInteger(cover) || cover < 7 || cover > 120) return { ok: false, error: "Order enough for: between 7 and 120 days." };
     row.reorder_cover_days = cover;
   }
-  const { error } = await serviceClient().from("tenant_settings").update(row).eq("tenant_id", ctx.tenantId);
+  const db = serviceClient();
+  const { error } = await db.from("tenant_settings").update(row).eq("tenant_id", ctx.tenantId);
   if (error) return { ok: false, error: friendly(error) };
+  if (row.stock_mode) await db.rpc("sync_stock_mode_stores", { p_tenant: ctx.tenantId });
   await audit({ tenantId: ctx.tenantId, actorKind: "member", actorId: ctx.memberId, sessionLevel: ctx.level, action: "settings.update", targetType: "tenant_settings", targetId: ctx.tenantId, detail: row });
-  return done("/admin/settings", "Settings saved.");
+  return done(["/admin/settings", "/admin", "/admin/medicines", "/admin/stock", "/admin/purchases/new", "/admin/purchases/orders", "/employee/pharmacy"], "Settings saved.");
 }
 
 // ── departments & services ────────────────────────────────────────────────────

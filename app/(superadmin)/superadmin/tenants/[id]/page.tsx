@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireSuperAdmin } from "@/lib/auth/guards";
 import { getTenantDetail, listPlans, npr } from "@/lib/platform/admin-data";
-import { setTenantStatus, addSubscription, issueInvoice, recordPayment, reissueAdminInvite, verifyCredentialAsPlatform, issuePasswordReset } from "@/app/actions/platform";
+import { setTenantStatus, setTenantStockMode, addSubscription, issueInvoice, recordPayment, reissueAdminInvite, verifyCredentialAsPlatform, issuePasswordReset } from "@/app/actions/platform";
 import { ActionForm, field, label } from "@/components/platform/action-form";
 import { PageHeader, Panel } from "@/components/ui/primitives";
 import { formatKathmandu } from "@/lib/platform/overview";
@@ -109,6 +109,18 @@ export default async function ClinicDetail({ params }: { params: Promise<{ id: s
               <dt className="text-ink-faint">Active staff</dt><dd>{d.staffCount}</dd>
               <dt className="text-ink-faint">Joined</dt><dd>{formatKathmandu(t.created_at!)}</dd>
             </dl>
+            <div className="mt-4 border-t border-line pt-3">
+              <ActionForm action={setTenantStockMode} submitLabel="Save mode" tone="secondary" resetOnSuccess={false}>
+                <input type="hidden" name="tenant_id" value={id} />
+                <label className="block"><span className={label}>Shop stock mode</span>
+                  <select name="stock_mode" defaultValue={d.stockMode} className={field}>
+                    <option value="pharmacy">Pharmacy (medicines)</option>
+                    <option value="optical">Glass / optical shop</option>
+                    <option value="both">Both (pharmacy + glass shop)</option>
+                  </select>
+                </label>
+              </ActionForm>
+            </div>
           </Panel>
 
           <Panel title="Clinic admin">

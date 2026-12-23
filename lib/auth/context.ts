@@ -11,6 +11,8 @@ import {
 } from "@/lib/permissions";
 import type { ModuleKey } from "@/lib/modules";
 
+export type StockMode = "pharmacy" | "optical" | "both";
+
 export type TenantContext = {
   identity: AuthIdentity;
   memberId: string;
@@ -19,6 +21,7 @@ export type TenantContext = {
   tenantName: string;
   tenantStatus: "pending" | "active" | "suspended" | "closed";
   businessType: string;
+  stockMode: StockMode;
   membershipRole: "tenant_admin" | "tenant_member";
   displayName: string;
   roles: { name: string; home_route: string; template_key: string | null }[];
@@ -43,6 +46,7 @@ type RawContext = {
   assurance: null | { level: AssuranceLevel; method: "pin" | "password" | "mfa"; device_id: string | null;
     password_auth_at: string | null; reauth_at: string | null; tenant_id: string | null };
   pin_policy: TenantContext["pinPolicy"] | null; shift_window_hours: number | null; idle_lock_minutes: number | null;
+  stock_mode: StockMode | null;
 };
 
 /**
@@ -68,7 +72,7 @@ export const getTenantContext = cache(async (): Promise<TenantContext | null> =>
   return {
     identity,
     memberId: r.member_id, tenantId: r.tenant_id, tenantSlug: r.tenant_slug, tenantName: r.tenant_name,
-    tenantStatus: r.tenant_status, businessType: r.business_type, membershipRole: r.membership_role,
+    tenantStatus: r.tenant_status, businessType: r.business_type, stockMode: r.stock_mode ?? "pharmacy", membershipRole: r.membership_role,
     displayName: r.display_name, roles: r.roles, professions: r.professions,
     permissions: new Set(r.permissions), modules: new Set(r.modules),
     level, method: a?.method ?? null, deviceId: a?.device_id ?? null,

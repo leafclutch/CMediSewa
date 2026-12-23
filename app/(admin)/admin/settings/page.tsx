@@ -94,7 +94,8 @@ export default async function Settings() {
                 <Text name="reminder_hours_before" title="Email a reminder (hours before)" value={s.reminder_hours_before} type="number" min={0} max={72} hint="0 = no reminders. Patients with an email get it." />
               </fieldset>
               <fieldset className="grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
-                <legend className="mb-2 pt-2 font-medium">Pharmacy and printing</legend>
+                <legend className="mb-2 pt-2 font-medium">Stock, shop mode and printing</legend>
+                <Choice name="stock_mode" title="Shop stock mode" value={s.stock_mode ?? "pharmacy"} options={[["pharmacy", "Pharmacy (medicines)"], ["optical", "Glass / optical shop (Optic Store)"], ["both", "Both (Pharmacy + Optic Storage)"]]} />
                 <Text name="near_expiry_days" title="Warn about expiry (days before)" value={s.near_expiry_days} type="number" min={1} max={730} />
                 <Text name="critical_expiry_days" title="Urgent expiry (days before)" value={s.critical_expiry_days} type="number" min={0} max={365} />
                 <Choice name="print_paper_width" title="Receipt paper" value={s.print_paper_width} options={[["80mm", "80 mm thermal"], ["58mm", "58 mm thermal"], ["a5", "A5"], ["a4", "A4"]]} />

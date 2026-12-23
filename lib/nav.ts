@@ -5,6 +5,7 @@
 // so the menu can never show something the guards would refuse. `module` and
 // `permission` are recorded now so that filter has everything it needs.
 import type { ModuleKey } from "./modules.ts";
+import type { StockMode } from "./auth/context.ts";
 
 export type NavItem = {
   href: string;
@@ -96,8 +97,28 @@ export function findNavLabel(href: string): string | undefined {
   return SUPERADMIN_NAV.find((i) => i.href === href)?.label;
 }
 
+/** Admin menu adapted to the tenant's stock mode (pharmacy, optical/glass shop, or both). */
+export function adminNavFor(stockMode: StockMode = "pharmacy"): NavGroup[] {
+  if (stockMode === "pharmacy") return ADMIN_NAV;
+  return ADMIN_NAV.map((g) => {
+    if (g.label !== "Pharmacy & stock") return g;
+    return {
+      label: stockMode === "optical" ? "Shop & stock" : "Catalogue & stock",
+      items: g.items.map((i) => (i.href === "/admin/medicines"
+        ? { ...i, label: stockMode === "optical" ? "Products" : "Catalogue", icon: stockMode === "optical" ? "Glasses" : "Boxes" }
+        : i)),
+    };
+  });
+}
+
 /** The workspaces a member may open, given their effective permissions and modules. */
-export function allowedWorkspaces(permissions: Iterable<string>, modules: Iterable<string>): Workspace[] {
+export function allowedWorkspaces(permissions: Iterable<string>, modules: Iterable<string>, stockMode: StockMode = "pharmacy"): Workspace[] {
   const p = new Set(permissions), m = new Set(modules);
-  return WORKSPACES.filter((w) => !w.phase3 && (!w.module || m.has(w.module)) && w.entry.some((k) => p.has(k)));
+  return WORKSPACES.filter((w) => !w.phase3 && (!w.module || m.has(w.module)) && w.entry.some((k) => p.has(k)))
+    .map((w) => {
+      if (w.key !== "pharmacy" || stockMode === "pharmacy") return w;
+      return stockMode === "optical"
+        ? { ...w, label: "Optic Store", icon: "Glasses" }
+        : { ...w, label: "Pharmacy & Optic", icon: "Boxes" };
+    });
 }

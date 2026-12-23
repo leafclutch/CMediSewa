@@ -1,6 +1,6 @@
 import {
   Activity, AlertTriangle, ArrowLeftRight, BarChart3, Boxes, Building2, CalendarDays, CheckCircle2,
-  ChevronRight, ClipboardList, Clock, CreditCard, Delete, FileText, FlaskConical, Globe, KeyRound,
+  ChevronRight, ClipboardList, Clock, CreditCard, Delete, FileText, FlaskConical, Glasses, Globe, KeyRound,
   LayoutDashboard, Lock, LogOut, MapPin, Menu, Package, Phone, Pill, Receipt, Search, Settings,
   ShieldCheck, Stethoscope, Ticket, Truck, UserPlus, Users, Wallet, Bell, X, type LucideIcon,
 } from "lucide-react";
@@ -9,7 +9,7 @@ import {
 // icons as strings without importing React components into plain modules.
 const ICONS: Record<string, LucideIcon> = {
   Activity, AlertTriangle, ArrowLeftRight, BarChart3, Bell, Boxes, Building2, CalendarDays, CheckCircle2,
-  ChevronRight, ClipboardList, Clock, CreditCard, Delete, FileText, FlaskConical, Globe, KeyRound,
+  ChevronRight, ClipboardList, Clock, CreditCard, Delete, FileText, FlaskConical, Glasses, Globe, KeyRound,
   LayoutDashboard, Lock, LogOut, MapPin, Menu, Package, Phone, Pill, Receipt, Search, Settings,
   ShieldCheck, Stethoscope, Ticket, Truck, UserPlus, Users, Wallet, X,
 };

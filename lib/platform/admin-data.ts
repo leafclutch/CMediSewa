@@ -41,13 +41,14 @@ export async function getTenantDetail(id: string) {
   ]);
   const tenant = must(t, "tenant") as Record<string, string> | null;
   if (!tenant) return null;
-  const [{ data: paidUntil }, { count: staffCount }, creds, names] = await Promise.all([
+  const [{ data: paidUntil }, { count: staffCount }, creds, names, st] = await Promise.all([
     db.rpc("tenant_paid_until", { p_tenant: id }),
     db.from("tenant_members").select("id", { count: "exact", head: true }).eq("tenant_id", id).eq("is_active", true),
     // Registrations (for P-30 verification): staff names and council numbers only.
     db.from("member_credentials").select("id, member_id, profession, council, registration_no, verified_at").eq("tenant_id", id).order("created_at"),
     // Staff list for password reset links (D-163): name, sign-in and status only.
     db.from("tenant_members").select("id, display_name, email, username, membership_role, auth_user_id, is_active").eq("tenant_id", id).is("deleted_at", null).order("display_name"),
+    db.from("tenant_settings").select("stock_mode").eq("tenant_id", id).maybeSingle(),
   ]);
   const memberNames = (must(names, "names") as { id: string; display_name: string; email: string | null; username: string | null; membership_role: string; auth_user_id: string | null; is_active: boolean }[]);
   const pays = must(payments, "payments") as { invoice_id: string; amount_npr: number }[];
@@ -56,7 +57,8 @@ export async function getTenantDetail(id: string) {
     return { ...i, paid, balance: Number(i.amount_npr) - paid };
   });
   return {
-    tenant, paidUntil: (paidUntil as string | null) ?? null, staffCount: staffCount ?? 0,
+    tenant, stockMode: ((st.data as { stock_mode?: string } | null)?.stock_mode ?? "pharmacy") as "pharmacy" | "optical" | "both",
+    paidUntil: (paidUntil as string | null) ?? null, staffCount: staffCount ?? 0,
     subscriptions: must(subs, "subscriptions") as unknown as { id: string; starts_on: string; ends_on: string; source: string; price_npr: number; note: string | null; plans: { name: string; code: string } | null }[],
     invoices: inv as unknown as { id: string; invoice_no: string; description: string; amount_npr: number; issued_at: string; due_on: string | null; status: string; paid: number; balance: number }[],
     admins: must(members, "members") as { id: string; display_name: string; email: string | null; auth_user_id: string | null; is_active: boolean }[],
