@@ -1430,6 +1430,32 @@ forms for Enter, anything under [data-kbd="off"]. Boxes inside a closed <details
   doctor via #book-<id>), "No OPD today" names the next OPD day; each doctor's week as a Sun–Sat
   strip with today outlined; services and prices; Visit us; a Call / Book bar pinned on phones.
   Fixed: the booking form's fieldsets widened the page on phones (min-w-0).
+- **Lab, separate from the pharmacy (D-167, owner 2026-12-28: "make it initially as lab different as pharmacy", added by
+  permission from the admin, with its own tests and rates, a referral section and the bill form in the photo; migration 0075):**
+  (1) The `lab` module is on for every clinic: no plan feature, no OPD needed (replaces the Phase 3 plan gate). Not for pharmacy-only shops.
+  (2) `lab_tests` (name, rate, in-house or outsource), `lab_referrers` (name and number required, rest optional; "Self" is built in),
+  `lab_places` (collection centres and agents; "Main" is built in), `lab_orders` (one per bill; running number plus a daily one).
+  A lab order has no patient column: the patient is the bill's, so patient merge needs no change.
+  (3) `issue_lab_bill` registers a new patient (needs only `manage_lab_orders`), bills at the catalogue rate, books REV_SERVICES,
+  `invoices.source = 'lab'`. Dues follow the clinic's setting and limit, as at the OPD desk. Lab staff can collect dues.
+  (4) The form copies the LabSmart photo; "Aadhaar" (India) became **National ID**. Results and reports are a later step.
+- **The clinic's own doctors are lab referrers (D-168, owner 2026-12-28: "why the dr which are already in our clinic are not
+  there in referral ?"; migration 0076):** the lab reads active doctors live from `doctor_profiles`, shown as "Our doctors" in
+  Referrals and in the bill's "Referred by". Not copied into `lab_referrers`, so no phone is needed and the list can't go stale.
+  A bill keeps `referrer_member_id` and the name as it was on the day; old bills are unchanged.
+- **Lens stock in the packet's format (D-166, owner 2026-12-28: "that package one is needed as we are going to store in
+  that format", migration 0074):** the reference is a Hoya Stellify 155S packet (72 mm, -1.00, -1.50, T 1.60, index 1.55).
+  (1) `optical_products` holds what every packet of a lens shares: `lens_design` (single vision / bifocal / progressive),
+  `lens_index`, `diameter_mm`, `lens_coating`, `model_code`. Each power holds SPH, CYL, `power_add` (bifocal / progressive only) and
+  optional `thickness_mm`. **Axis, Vn and IPD are the customer's, not the lens's, so they are not in stock;** the paper slip and the
+  Eyestar eye exam were reference only.
+  (2) Powers are named by the app (`-1.00 / -1.50`, `Add +2.00`), in 0.25 steps, blank CYL = 0.00, the same power once per lens
+  (checked by number in `save_optical_product`), 600 at most. New lenses count in **pcs** (the two eyes often differ).
+  (3) The generator makes SPH × CYL (× ADD) ranges and names any slip instead of guessing. Lens stock shows, and opening stock is
+  typed, as an SPH × CYL grid; lenses with expiry tracking keep the line form.
+  (4) One search rule for items (`lib/inventory/search.ts`): every word in any order, signed numbers are SPH, CYL, ADD.
+  (5) **Reads must be complete:** PostgREST returns 1000 rows at most and fails on about 400 ids in one request, so inventory reads go
+  through `allPages` / `byIds`. Too many lines (opening stock 600, purchases / orders / vendor returns 200) is an error, never a cut.
 - **Optic Store & Optic Storage counters (D-165, owner 2026-12-23: "for a only glass/lens shop add
   a counter as optic store. and if a clinic has both then it has 2 storage/counter as optic storage
   and pharmacy", migration 0071):**
