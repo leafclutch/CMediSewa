@@ -1,5 +1,6 @@
 import "server-only";
 import { serviceClient } from "@/lib/supabase/service";
+import { allPages, byIds } from "@/lib/supabase/read-all";
 
 // Bulk recalls (M-51): the clinic's recalls, one recall's lots with what is left in each
 // store, and who bought it (recall_affected_sales: block_batches, audited).
@@ -29,12 +30,12 @@ export async function listRecalls(tenantId: string): Promise<RecallRow[]> {
 export async function recallChoices(tenantId: string): Promise<{ id: string; name: string; batches: string[] }[]> {
   const db = serviceClient();
   const [items, lots] = await Promise.all([
-    db.from("inventory_items").select("id, name").eq("tenant_id", tenantId).is("deleted_at", null).order("name").limit(3000),
-    db.from("item_batches").select("item_id, batch_no").eq("tenant_id", tenantId).limit(20000),
+    allPages<{ id: string; name: string }>((a, b) => db.from("inventory_items").select("id, name").eq("tenant_id", tenantId).is("deleted_at", null).order("name").order("id").range(a, b), "items"),
+    allPages<{ item_id: string; batch_no: string }>((a, b) => db.from("item_batches").select("item_id, batch_no").eq("tenant_id", tenantId).order("id").range(a, b), "lots"),
   ]);
   const by = new Map<string, Set<string>>();
-  for (const l of must<{ item_id: string; batch_no: string }>(lots, "lots")) (by.get(l.item_id) ?? by.set(l.item_id, new Set()).get(l.item_id)!).add(l.batch_no);
-  return must<{ id: string; name: string }>(items, "items").filter((i) => by.has(i.id)).map((i) => ({ id: i.id, name: i.name, batches: [...by.get(i.id)!].sort() }));
+  for (const l of lots) (by.get(l.item_id) ?? by.set(l.item_id, new Set()).get(l.item_id)!).add(l.batch_no);
+  return items.filter((i) => by.has(i.id)).map((i) => ({ id: i.id, name: i.name, batches: [...by.get(i.id)!].sort() }));
 }
 
 export type RecallDetail = RecallRow & {
@@ -57,13 +58,13 @@ export async function getRecall(tenantId: string, memberId: string, level: strin
   const lots = must<{ batch_id: string; old_status: string }>(rl, "recall lots");
   const ids = lots.map((l) => l.batch_id);
   const [bs, bal, stores] = await Promise.all([
-    db.from("item_batches").select("id, expiry_date, status").in("id", ids),
-    db.from("stock_balances").select("batch_id, store_id, qty_on_hand").eq("tenant_id", tenantId).in("batch_id", ids),
+    byIds<{ id: string; expiry_date: string | null; status: string }>(ids, (part, a, b) => db.from("item_batches").select("id, expiry_date, status").in("id", part).order("id").range(a, b), "lots"),
+    byIds<{ batch_id: string; store_id: string; qty_on_hand: number }>(ids, (part, a, b) => db.from("stock_balances").select("batch_id, store_id, qty_on_hand").eq("tenant_id", tenantId).in("batch_id", part).order("batch_id").order("store_id").range(a, b), "balances"),
     db.from("stores").select("id, name").eq("tenant_id", tenantId),
   ]);
   const sname = new Map(must<{ id: string; name: string }>(stores, "stores").map((s) => [s.id, s.name]));
-  const bmap = new Map(must<{ id: string; expiry_date: string | null; status: string }>(bs, "lots").map((b) => [b.id, b]));
-  const balances = must<{ batch_id: string; store_id: string; qty_on_hand: number }>(bal, "balances");
+  const bmap = new Map(bs.map((b) => [b.id, b]));
+  const balances = bal;
   return {
     id: r.id, item: (item.data as { name: string } | null)?.name ?? "", batch_no: r.batch_no, reason: r.reason, reference: r.reference, at: r.recalled_at,
     by: (mem.data as { display_name: string } | null)?.display_name ?? "", unit: (unit.data as { name: string } | null)?.name ?? "",

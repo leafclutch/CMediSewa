@@ -1,6 +1,8 @@
 import "server-only";
 import { serviceClient } from "@/lib/supabase/service";
-import { listItems, listStores, packText, stockInStore, type OpticalKind, type Unit } from "@/lib/inventory/data";
+import { allPages } from "@/lib/supabase/read-all";
+import { itemPower, listItems, listStores, packText, stockInStore, type OpticalKind, type Unit } from "@/lib/inventory/data";
+import type { Power } from "@/lib/inventory/lens-power";
 import type { StockMode } from "@/lib/auth/context";
 
 // Pharmacy counter reads (B7a). Writes go through issue_counter_sale (app/actions/pharmacy.ts).
@@ -26,7 +28,7 @@ export async function counterStores(tenantId: string, memberId: string) {
 export type CounterLot = { batch_id: string; batch_no: string; expiry_date: string | null; qty: number; price: number };
 export type CounterItem = {
   id: string; name: string; generic: string | null; strength: string | null; code: string; schedule: string | null;
-  category: string | null; company: string | null; opticalKind: OpticalKind | null; variantLabel: string | null;
+  category: string | null; company: string | null; opticalKind: OpticalKind | null; variantLabel: string | null; power: Power | null; lensIndex: string | null;
   rx_only: boolean; blocked: boolean; loose: boolean; vat: boolean; units: Unit[]; lots: CounterLot[]; available: number;
   /** D-147: same value = same medicine (generic, strength, form); null for combinations or no generic. Mirrors medicine_equivalent(). */
   equiv: string | null;
@@ -40,46 +42,53 @@ export async function counterStock(tenantId: string, storeId: string, storeKind?
   const [items, lots, md, it, set, tz, bc, rs] = await Promise.all([
     listItems(tenantId),
     stockInStore(tenantId, storeId),
-    db.from("medicine_details").select("item_id, requires_prescription, generic_id, strength_value, strength_unit, strength_text, dosage_form, is_combination").eq("tenant_id", tenantId),
-    db.from("inventory_items").select("id, allow_loose_sale, tax_category").eq("tenant_id", tenantId),
+    allPages<{ item_id: string; requires_prescription: boolean; generic_id: string | null; strength_value: number | null; strength_unit: string | null; strength_text: string | null; dosage_form: string | null; is_combination: boolean }>((a, b) =>
+      db.from("medicine_details").select("item_id, requires_prescription, generic_id, strength_value, strength_unit, strength_text, dosage_form, is_combination").eq("tenant_id", tenantId).order("item_id").range(a, b), "medicine"),
+    allPages<{ id: string; allow_loose_sale: boolean; tax_category: string }>((a, b) =>
+      db.from("inventory_items").select("id, allow_loose_sale, tax_category").eq("tenant_id", tenantId).order("id").range(a, b), "items"),
     db.from("tenant_settings").select("min_sale_shelf_days").eq("tenant_id", tenantId).single(),
     db.from("tenants").select("timezone").eq("id", tenantId).single(),
-    db.from("item_barcodes").select("item_id, unit_id, barcode").eq("tenant_id", tenantId),
-    db.from("stock_balances").select("batch_id, qty_reserved").eq("tenant_id", tenantId).eq("store_id", storeId).gt("qty_reserved", 0),
+    allPages<{ item_id: string; unit_id: string; barcode: string }>((a, b) =>
+      db.from("item_barcodes").select("item_id, unit_id, barcode").eq("tenant_id", tenantId).order("id").range(a, b), "barcodes"),
+    allPages<{ batch_id: string; qty_reserved: number }>((a, b) =>
+      db.from("stock_balances").select("batch_id, qty_reserved").eq("tenant_id", tenantId).eq("store_id", storeId).gt("qty_reserved", 0).order("batch_id").range(a, b), "reserved"),
   ]);
   // M-45: stock on hold for a customer is not for sale (allocate_stock takes on hand minus reserved).
-  const held = new Map(rows<{ batch_id: string; qty_reserved: number }>(rs, "reserved").map((r) => [r.batch_id, Number(r.qty_reserved)]));
-  const codes = rows<{ item_id: string; unit_id: string; barcode: string }>(bc, "barcodes");
+  const held = new Map(rs.map((r) => [r.batch_id, Number(r.qty_reserved)]));
+  const codesOf = new Map<string, { code: string; unit_id: string }[]>();
+  for (const b of bc) codesOf.set(b.item_id, [...(codesOf.get(b.item_id) ?? []), { code: b.barcode, unit_id: b.unit_id }]);
+  const lotsOf = new Map<string, typeof lots>();
+  for (const l of lots) (lotsOf.get(l.item_id) ?? lotsOf.set(l.item_id, []).get(l.item_id)!).push(l);
   const margin = Number((set.data as { min_sale_shelf_days: number } | null)?.min_sale_shelf_days ?? 0);
   const today = new Date(new Date().toLocaleString("en-US", { timeZone: (tz.data as { timezone: string } | null)?.timezone ?? "Asia/Kathmandu" }));
   const limit = new Date(today.getTime() + margin * 86_400_000).toISOString().slice(0, 10);
-  const rx = rows<{ item_id: string; requires_prescription: boolean; generic_id: string | null; strength_value: number | null; strength_unit: string | null; strength_text: string | null; dosage_form: string | null; is_combination: boolean }>(md, "medicine");
+  const rx = new Map(md.map((x) => [x.item_id, x]));
   const equiv = (id: string) => {
-    const m = rx.find((x) => x.item_id === id);
+    const m = rx.get(id);
     if (!m || !m.generic_id || m.is_combination) return null;
     const strength = m.strength_value === null ? `t:${(m.strength_text ?? "").trim().toLowerCase()}` : `${Number(m.strength_value)}${(m.strength_unit ?? "").toLowerCase()}`;
     return `${m.generic_id}|${strength}|${m.dosage_form ?? ""}`;
   };
-  const flags = rows<{ id: string; allow_loose_sale: boolean; tax_category: string }>(it, "items");
+  const flags = new Map(it.map((x) => [x.id, x]));
   return items.filter((i) => {
     if (!i.is_active) return false;
     // Separate optical vs pharmacy catalogues per counter when in dedicated stores (keep anything already stocked in this store).
-    if (storeKind === "optical" && !i.optical && !lots.some((l) => l.item_id === i.id)) return false;
-    if (storeKind === "pharmacy" && i.optical && !lots.some((l) => l.item_id === i.id)) return false;
+    if (storeKind === "optical" && !i.optical && !lotsOf.has(i.id)) return false;
+    if (storeKind === "pharmacy" && i.optical && !lotsOf.has(i.id)) return false;
     return true;
   }).map((i) => {
-    const sell = lots.filter((l) => l.item_id === i.id && l.status === "active" && (!l.expiry_date || l.expiry_date > limit))
+    const sell = (lotsOf.get(i.id) ?? []).filter((l) => l.status === "active" && (!l.expiry_date || l.expiry_date > limit))
       .sort((a, b) => (a.expiry_date ?? "9999").localeCompare(b.expiry_date ?? "9999"))
       .map((l) => ({ batch_id: l.batch_id, batch_no: l.batch_no, expiry_date: l.expiry_date, qty: Math.max(0, Math.round((l.qty_on_hand - (held.get(l.batch_id) ?? 0)) * 1000) / 1000), price: l.sale_price_base }));
-    const f = flags.find((x) => x.id === i.id);
+    const f = flags.get(i.id);
     return {
       id: i.id, name: i.name, generic: i.generic, strength: i.strength, code: i.item_code, schedule: i.schedule_class,
-      category: i.category, company: i.manufacturer, opticalKind: i.optical?.product_kind ?? null, variantLabel: i.optical?.variant_label ?? null,
-      rx_only: rx.find((x) => x.item_id === i.id)?.requires_prescription ?? false,
+      category: i.category, company: i.manufacturer, opticalKind: i.optical?.product_kind ?? null, variantLabel: i.optical?.variant_label ?? null, power: itemPower(i), lensIndex: i.optical?.lens_index ?? null,
+      rx_only: rx.get(i.id)?.requires_prescription ?? false,
       blocked: i.schedule_class === "controlled" || i.schedule_class === "narcotic",
       loose: f?.allow_loose_sale ?? false, vat: f?.tax_category === "vat13",
       units: i.units.filter((u) => u.can_sell), lots: sell, available: sell.reduce((s, l) => s + l.qty, 0),
-      barcodes: codes.filter((b) => b.item_id === i.id).map((b) => ({ code: b.barcode, unit_id: b.unit_id })),
+      barcodes: codesOf.get(i.id) ?? [],
       equiv: equiv(i.id),
     };
   });   // out-of-stock items stay listed so the counter can offer the same medicine instead (D-147)
@@ -116,6 +125,8 @@ export type BillDetail = {
   id: string; invoice_no: string; fiscal_year: string; issued_at: string; status: string; customer: string; phone: string | null;
   /** Other sales (D-158): a heading such as "Lab". */
   title: string | null;
+  /** A lab bill (D-167): its lab number and who referred the patient. */
+  lab: { no: number; referredBy: string } | null;
   subtotal: number; discount: number; tax: number; total: number; paid: number; store: string; by: string;
   profile: { name: string; pan: string | null; address: string | null; phone: string | null; footer: string | null };
   lines: { n: number; text: string; qty: number; unit: string; price: number; discount: number; tax: number; total: number; lots: string }[];
@@ -159,9 +170,10 @@ export async function getBill(tenantId: string, id: string): Promise<BillDetail 
   const paperRaw = settingsData?.print_paper_width;
   const paper = (["80mm", "58mm", "a5", "a4"].includes(paperRaw ?? "") ? paperRaw : "80mm") as BillDetail["paper"];
   const stockMode: StockMode = settingsData?.stock_mode ?? "pharmacy";
+  const lab = h.source === "lab" ? (await db.from("lab_orders").select("lab_no, referrer_name").eq("tenant_id", tenantId).eq("invoice_id", id).maybeSingle<{ lab_no: number; referrer_name: string }>()).data : null;
   const prof = bp.data as { name: string; legal_name: string; pan_vat_no: string | null; address: string | null; phone: string | null; receipt_footer: string | null } | null;
   return {
-    id: h.id, invoice_no: h.invoice_no, fiscal_year: h.fiscal_year, issued_at: h.issued_at, status: h.status, title: h.title ?? null,
+    id: h.id, invoice_no: h.invoice_no, fiscal_year: h.fiscal_year, issued_at: h.issued_at, status: h.status, title: h.title ?? null, lab: lab ? { no: Number(lab.lab_no), referredBy: lab.referrer_name } : null,
     customer: p ? `${p.full_name} (${p.mrn})` : h.customer_name ?? "Walk-in", phone: p?.phone ?? h.customer_phone ?? null,
     subtotal: Number(h.subtotal), discount: Number(h.discount_total), tax: Number(h.tax_total), total: Number(h.total),
     paid: rows<{ amount: number }>(pa, "payments").reduce((s, x) => s + Number(x.amount), 0),

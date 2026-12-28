@@ -16,7 +16,7 @@ function ServiceFields({ sv, departments }: { sv?: Service; departments: Departm
       {sv ? <input type="hidden" name="id" value={sv.id} /> : null}
       <label className="block sm:col-span-2"><span className={label}>Name</span><input name="name" defaultValue={sv?.name} required placeholder="e.g. General OPD" className={field} /></label>
       <label className="block"><span className={label}>Kind</span>
-        <select name="kind" defaultValue={sv?.kind ?? "consultation"} className={field}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        <select name="kind" defaultValue={sv?.kind ?? "consultation"} className={field}>{KINDS.filter(([v]) => v !== "lab" || sv?.kind === "lab").map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       <label className="block"><span className={label}>Price (Rs.)</span><input name="price_npr" type="number" min={0} step="0.01" defaultValue={sv?.price_npr ?? ""} required className={field} /></label>
       <label className="block sm:col-span-2"><span className={label}>Department</span>
         <select name="department_id" defaultValue={sv?.department_id ?? ""} className={field}>

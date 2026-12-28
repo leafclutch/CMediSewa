@@ -26,11 +26,12 @@ export async function updatePatient(fd: FormData): Promise<{ ok: true; message: 
   if (dob && (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || dob > new Date().toISOString().slice(0, 10))) return { ok: false, error: "Enter a valid date of birth." };
   const age = ageRaw === null ? null : Number(ageRaw);
   if (!dob && (age === null || !Number.isInteger(age) || age < 0 || age > 130)) return { ok: false, error: "Enter an age (years) or a date of birth." };
-  const phone = s("phone", 20), alt = s("alt_phone", 20), email = s("email", 120), blood = s("blood_group", 3);
+  const phone = s("phone", 20), alt = s("alt_phone", 20), email = s("email", 120), blood = s("blood_group", 3), national_id = s("national_id", 40);
   if ((phone && !PHONE.test(phone)) || (alt && !PHONE.test(alt))) return { ok: false, error: "Enter a valid phone number." };
   if (email && !EMAIL.test(email)) return { ok: false, error: "Enter a valid email." };
+  if (national_id && national_id.length < 3) return { ok: false, error: "That national ID is too short." };
   if (blood && !BLOOD.includes(blood)) return { ok: false, error: "Choose a blood group from the list." };
-  const next = { full_name, full_name_ne: s("full_name_ne", 120), sex, date_of_birth: dob, age_years: dob ? null : age, phone, alt_phone: alt, email: email?.toLowerCase() ?? null,
+  const next = { title: s("title", 12), national_id, full_name, full_name_ne: s("full_name_ne", 120), sex, date_of_birth: dob, age_years: dob ? null : age, phone, alt_phone: alt, email: email?.toLowerCase() ?? null,
     address: s("address", 200), guardian_name: s("guardian_name", 120), guardian_relation: s("guardian_relation", 40), blood_group: blood };
   const db = serviceClient();
   const { data: before } = await db.from("patients").select(Object.keys(next).join(", ")).eq("tenant_id", ctx.tenantId).eq("id", id).is("deleted_at", null).maybeSingle();

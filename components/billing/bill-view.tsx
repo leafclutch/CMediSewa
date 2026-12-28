@@ -16,7 +16,7 @@ const PAGE: Record<BillDetail["paper"], string> = {
 };
 
 /**
- * A bill (OPD or pharmacy), printed on the clinic's receipt paper (Settings: 80 mm or 58 mm
+ * A bill (OPD, pharmacy or lab), printed on the clinic's receipt paper (Settings: 80 mm or 58 mm
  * thermal, A5 or A4). Only the bill prints; the corrections the viewer may make (collect a due,
  * return items, void today) sit below it on screen. Used by the Pharmacy counter and Admin → Billing.
  */
@@ -53,7 +53,8 @@ export function BillView({ b, back, canCollect, canReturn, canVoid }: {
           <div><dt>Customer</dt><dd>{customer}</dd></div>
           {b.mrn ? <div><dt>MRN</dt><dd>{b.mrn}</dd></div> : null}
           {b.phone ? <div><dt>Phone</dt><dd>{b.phone}</dd></div> : null}
-          {!thermal ? <div><dt>Counter</dt><dd>{b.store} · FY {b.fiscal_year}</dd></div> : null}
+          {b.lab ? <><div><dt>Lab no.</dt><dd>{b.lab.no}</dd></div><div><dt>Referred by</dt><dd>{b.lab.referredBy}</dd></div></> : null}
+          {!thermal ? <div><dt>Counter</dt><dd>{[b.lab ? "Lab" : b.store, `FY ${b.fiscal_year}`].filter(Boolean).join(" · ")}</dd></div> : null}
           {b.external_rx ? <div className="bill-wide"><dt>Prescribed by</dt><dd>{b.external_rx.prescriber_name}{b.external_rx.prescriber_reg_no ? ` (${b.external_rx.prescriber_reg_no})` : ""}{b.external_rx.facility ? `, ${b.external_rx.facility}` : ""}, {b.external_rx.rx_date}</dd></div> : null}
         </dl>
 

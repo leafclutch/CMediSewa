@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { cn } from "@/lib/cn";
-import type { QueueStatus } from "@/lib/demo";
 
 // ── Button ────────────────────────────────────────────────────────────────────
 type ButtonTone = "primary" | "secondary" | "quiet" | "danger";
@@ -23,19 +22,6 @@ export function ButtonLink({
   tone = "primary", className, href, children,
 }: { tone?: ButtonTone; className?: string; href: string; children: React.ReactNode }) {
   return <Link href={href} className={cn(base, tones[tone], className)}>{children}</Link>;
-}
-
-// ── Status chip (appointment / visit state machine colours) ───────────────────
-const STATUS: Record<QueueStatus, { label: string; cls: string }> = {
-  booked: { label: "Booked", cls: "bg-sunken text-ink-soft" },
-  waiting: { label: "Waiting", cls: "bg-warn-tint text-warn" },
-  with_doctor: { label: "With doctor", cls: "bg-pine-tint text-pine-deep" },
-  done: { label: "Done", cls: "bg-ok-tint text-ok" },
-  no_show: { label: "No-show", cls: "bg-alert-tint text-alert" },
-};
-export function StatusChip({ status }: { status: QueueStatus }) {
-  const s = STATUS[status];
-  return <span className={cn("inline-flex rounded-full px-2.5 py-0.5 text-sm font-medium", s.cls)}>{s.label}</span>;
 }
 
 // ── Page header ───────────────────────────────────────────────────────────────
@@ -67,15 +53,6 @@ export function Panel({
       ) : null}
       <div className={flush ? "" : "p-5"}>{children}</div>
     </section>
-  );
-}
-
-// ── Demo notice: every Phase 1 outline screen that shows invented data says so ─
-export function DemoNotice({ children }: { children?: React.ReactNode }) {
-  return (
-    <p className="mb-5 rounded-control border border-dashed border-line-strong bg-sunken px-4 py-2 text-sm text-ink-soft">
-      {children ?? "Layout preview with demo data. Real records appear once this screen is connected to the backend."}
-    </p>
   );
 }
 

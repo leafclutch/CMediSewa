@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { requireTenant, can } from "@/lib/auth/context";
-import { getAlerts, listItems, listStores, packText, stockInStore, type OpticalKind } from "@/lib/inventory/data";
+import { getAlerts, itemPower, itemText, listItems, listStores, packText, stockInStore, type OpticalKind } from "@/lib/inventory/data";
 import { AlertList } from "@/components/inventory/alert-list";
 import { serviceClient } from "@/lib/supabase/service";
+import { searchMatcher } from "@/lib/inventory/search";
 import { OpeningStockForm } from "@/components/inventory/opening-stock-form";
 import { FoundStockForm } from "@/components/inventory/found-stock-form";
 import { LotActions } from "@/components/inventory/lot-actions";
@@ -57,7 +58,8 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
 
   const byItem = new Map<string, typeof lots>();
   for (const l of lots) byItem.set(l.item_id, [...(byItem.get(l.item_id) ?? []), l]);
-  const allRows = [...byItem].map(([id, ls]) => ({ item: items.find((i) => i.id === id)!, lots: ls.sort((a, b) => (a.expiry_date ?? "9").localeCompare(b.expiry_date ?? "9")) }))
+  const itemOf = new Map(items.map((i) => [i.id, i]));
+  const allRows = [...byItem].map(([id, ls]) => ({ item: itemOf.get(id)!, lots: ls.sort((a, b) => (a.expiry_date ?? "9").localeCompare(b.expiry_date ?? "9")) }))
     .filter((r) => r.item);
 
   const q = String(sp.q ?? "").trim().toLowerCase().slice(0, 60);
@@ -69,17 +71,14 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
   const optCategories = [...new Set(opticalRowsAll.map((r) => r.item.category).filter(Boolean) as string[])].sort();
   const optCompanies = [...new Set(opticalRowsAll.map((r) => r.item.manufacturer).filter(Boolean) as string[])].sort();
 
+  const hit = searchMatcher(q);
   const rows = view === "optical"
     ? opticalRowsAll
         .filter(({ item }) => {
           if (fKind !== "all" && item.optical?.product_kind !== fKind) return false;
           if (fCat && (item.category ?? "") !== fCat) return false;
           if (fComp && (item.manufacturer ?? "") !== fComp) return false;
-          if (q) {
-            const hay = `${item.category ?? ""} ${item.manufacturer ?? ""} ${item.optical?.product_name ?? ""} ${item.optical?.variant_label ?? ""} ${item.name} ${item.item_code}`.toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
+          return hit(itemText(item), itemPower(item));
         })
         .sort((a, b) =>
           (a.item.category ?? "zzz").localeCompare(b.item.category ?? "zzz") ||

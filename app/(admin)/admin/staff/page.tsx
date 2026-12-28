@@ -9,7 +9,7 @@ export const metadata = { title: "Staff & roles" };
 export const dynamic = "force-dynamic";
 
 const PROFESSIONS: [string, string][] = [["doctor", "Doctor (NMC)"], ["nurse", "Nurse (NNC)"], ["pharmacist", "Pharmacist (NPC)"], ["lab_technician", "Lab technician (NHPC)"]];
-const HOMES: [string, string][] = [["/employee/registrar", "Registrar desk"], ["/employee/opd", "Doctor OPD"], ["/employee/pharmacy", "Pharmacy counter"], ["/employee/lab", "Lab (Phase 3)"], ["/admin", "Admin dashboard"]];
+const HOMES: [string, string][] = [["/employee/registrar", "Registrar desk"], ["/employee/opd", "Doctor OPD"], ["/employee/pharmacy", "Pharmacy counter"], ["/employee/lab", "Lab"], ["/admin", "Admin dashboard"]];
 const small = "[&_button]:px-2.5 [&_button]:py-1 [&_button]:text-sm";
 
 function status(m: StaffRow): { text: string; cls: string } {

@@ -9,7 +9,7 @@ import { serviceClient } from "@/lib/supabase/service";
 export const metadata = { title: "Plans & billing" };
 export const dynamic = "force-dynamic";
 
-const FEATURES = [["lab", "Laboratory (Phase 3)"], ["sms", "SMS (Phase 2)"], ["multi_store", "More than 2 stores"]] as const;
+const FEATURES = [["sms", "SMS (Phase 2)"], ["multi_store", "More than 2 stores"]] as const;
 
 function PlanFields({ p }: { p?: Plan }) {
   return (

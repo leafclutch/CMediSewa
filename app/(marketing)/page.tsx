@@ -115,7 +115,6 @@ export default async function MarketingHome() {
                   <p className="mt-2"><span className="text-3xl font-semibold">Rs. {Number(p.price_npr).toLocaleString("en-IN")}</span>
                     <span className="text-ink-soft"> / {p.billing_cycle_days === 365 ? "year" : `${p.billing_cycle_days} days`}</span></p>
                   {p.description ? <p className="mt-2 text-ink-soft">{p.description}</p> : null}
-                  {p.features.includes("lab") ? <p className="mt-2 text-sm text-pine">Includes laboratory</p> : null}
                   <div className="mt-auto pt-5"><ButtonLink href={`/register?plan=${p.id}`} tone="secondary" className="w-full">Choose {p.name}</ButtonLink></div>
                 </li>
               ))}

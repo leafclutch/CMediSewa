@@ -88,9 +88,10 @@ export const PERMISSION_CATALOG = {
   manage_settings:      { section: "administration" },
   manage_catalogue:     { section: "administration" },
   view_audit_log:       { section: "administration" },
-  // Lab (Phase 3)
+  // Lab (D-167)
   view_lab:             { section: "lab", module: "lab" },
   manage_lab_orders:    { section: "lab", module: "lab" },
+  manage_lab_tests:     { section: "lab", module: "lab" },
   enter_lab_results:    { section: "lab", module: "lab", requiresProfession: ["lab_technician", "doctor"] },
 } as const satisfies Record<string, KeyDef>;
 
@@ -130,7 +131,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
   },
   {
     key: "lab_technician", name: "Lab technician", homeRoute: "/employee/lab", seeded: true,
-    permissions: ["view_patients", "view_queue", "view_lab", "enter_lab_results"],
+    permissions: ["view_patients", "view_queue", "view_lab", "enter_lab_results", "manage_lab_orders"],
   },
   {
     key: "nurse", name: "Nurse / health assistant", homeRoute: "/employee/registrar", seeded: false,

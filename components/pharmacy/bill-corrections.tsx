@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { collectDues, postReturn, voidBill } from "@/app/actions/pharmacy";
 import type { ReturnableLot } from "@/lib/pharmacy/data";
 import { Button } from "@/components/ui/primitives";
@@ -12,17 +12,18 @@ const CHANNELS = [["esewa", "eSewa"], ["khalti", "Khalti"], ["fonepay", "Fonepay
 
 export function VoidBill({ id }: { id: string }) {
   const router = useRouter();
+  const from = usePathname();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
     <div className="space-y-2">
-      <p className="text-sm text-ink-soft">Voiding cancels the whole bill: stock goes back to its batches and what was paid is refunded the way it came in. Today&apos;s bills only.</p>
+      <p className="text-sm text-ink-soft">Voiding cancels the whole bill: any stock on it goes back to its batches and what was paid is refunded the way it came in. Today&apos;s bills only.</p>
       <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, e.g. billed to the wrong customer" className={field} />
       {error ? <p role="alert" className="text-sm text-alert">{error}</p> : null}
       <Button type="button" tone="danger" disabled={pending || reason.trim().length < 3} onClick={() => {
         if (!window.confirm("Void this bill? This can't be undone.")) return;
-        start(async () => { const r = await voidBill({ id, reason }); if (r.ok) router.refresh(); else setError(r.error); });
+        start(async () => { const r = await voidBill({ id, reason, from }); if (r.ok) router.refresh(); else setError(r.error); });
       }}>{pending ? "Voiding…" : "Void bill"}</Button>
     </div>
   );

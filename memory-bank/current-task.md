@@ -5,7 +5,24 @@ Read this section first in every new conversation, then `decisions.md` (latest D
 `pilot-checklist.md`.
 
 **Where we are**
-- **Latest (2026-12-23):** D-164/D-165 Optical / Glass shop stock module (`tenant_settings.stock_mode`:
+- **Latest (2026-12-28):** D-167 **Lab, first version** (`/employee/lab`, from the owner's LabSmart photos): New bill, Lab bills (day
+  list), Tests and rates, Referrals. Permissions `view_lab`, `manage_lab_orders`, `manage_lab_tests`; no plan feature needed.
+  Admin dashboard: "Bills today" (OPD, pharmacy and lab, latest 8) and Lab as its own money line.
+  D-168: the clinic's own doctors are referrers automatically (`lab_orders.referrer_member_id`).
+  **76 migrations** (last `20261228170000_lab_own_doctors.sql`, applied to dev). Browser test: `.local-tools/e2e-lab.mjs`.
+  **Next for the lab (ask the owner first):** units and normal ranges, entering results, sign-off, printed report (a photo of their
+  printed report was asked for), online report (only a tick on the bill today), packages/panels. The owner's reference photos
+  (real patients in some) are in `Downloads/CMediSewa-reference-photos`, outside the repo: never commit them.
+- **Before (2026-12-28):** D-166 lens stock in the packet's format (design + plan in `docs/superpowers/`): type, index,
+  diameter, coating, code once per lens; SPH + CYL (+ ADD) per power; SPH × CYL range generator; stock and opening-stock
+  grids; search by power (`stellify -1.00 -1.50`). **Item lists no longer stop at 400 items** (`lib/supabase/read-all.ts`).
+  **74 migrations** (last `20261228100000_lens_packet.sql`, applied to dev; prod gets it on deploy). DB **151/151** · unit **32/32** ·
+  posture ✓ · build ✓ · E2E **398 passed** · new `.local-tools/e2e-lens.mjs` (both reference packets, 1,753 items, 390 px) ✓.
+  Old "Blue cut" lens of `sanjib` removed on dev at the owner's request with its test purchase, bill 00017 and transfer.
+  **Open:** the same removal on production (owner runs `.local-tools/purge-optical.sql`: dry run first);
+  other actions still cut long lists quietly (counter sale / hold 60
+  lines, transfer and adjustment 100).
+- **Before (2026-12-23):** D-164/D-165 Optical / Glass shop stock module (`tenant_settings.stock_mode`:
   `pharmacy` | `optical` | `both`), structured as **Category → Company → Glasses/Lens → Frames/Power
   variants** (`optical_products` + `optical_variant_details` 1:1 with `inventory_items`, `save_optical_product`),
   with automatic counter/storage provisioning (**Optic Store** for optical-only; **Pharmacy** + **Optic
@@ -462,7 +479,7 @@ What each U milestone asks for (roadmap) against what the B milestones already b
 | Item | Status |
 |---|---|
 | Tokens, Mukta typeface, focus/reduced-motion floor (`app/globals.css`, `app/layout.tsx`) | done |
-| Primitives: Button, StatusChip, PageHeader, Panel, DemoNotice, AllergyBanner, Icon; **OPD ticket** | done |
+| Primitives: Button, PageHeader, Panel, AllergyBanner, Icon; **OPD ticket** | done |
 | Shells: Admin (sidebar), Employee (workspace tabs + phone bottom bar), Super Admin (ink bar), tenant bar | done |
 | Screens (demo data, inert forms): marketing landing · `/login` · `/login/[slug]` (trusted-device staff picker + 6-digit PIN pad, or password) · Admin dashboard (+ every menu item routed) · Registrar desk (register → OPD fee → token) · Doctor OPD (queue + consultation + e-Rx) · Pharmacy (dispensing queue + stock alerts) · Lab (Phase 3 note) · Super Admin clinics · public clinic site `/c/arogya-demo` | done |
 | Checks | typecheck ✓ · lint ✓ · build ✓ (14 routes) · HTTP smoke test of every route ✓ |

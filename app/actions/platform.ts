@@ -55,7 +55,7 @@ export async function savePlan(fd: FormData): Promise<FormResult> {
     billing_cycle_days: n(fd, "billing_cycle_days") || 365,
     max_doctors: n(fd, "max_doctors") || null,
     max_members: n(fd, "max_members") || null,
-    features: fd.getAll("features").map(String).filter((f) => ["lab", "sms", "multi_store"].includes(f)),
+    features: fd.getAll("features").map(String).filter((f) => ["sms", "multi_store"].includes(f)),
     is_public: fd.get("is_public") === "on",
     is_active: fd.get("is_active") !== null ? fd.get("is_active") === "on" : true,
   };

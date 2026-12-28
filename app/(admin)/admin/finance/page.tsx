@@ -70,7 +70,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Panel title={`Profit and loss${store ? `: ${store.name}` : ""}`}>
-          <Row label="Services and OPD" value={Number(pl.revenue_services)} sub /><Row label="Pharmacy" value={Number(pl.revenue_pharmacy)} sub />
+          <Row label="OPD, lab and services" value={Number(pl.revenue_services)} sub /><Row label="Pharmacy" value={Number(pl.revenue_pharmacy)} sub />
           <Row label="Revenue" value={Number(pl.revenue)} /><Row label="Cost of medicines sold" value={-Number(pl.cogs)} />
           <Row label="Gross profit" value={Number(pl.gross_profit)} strong />
           <Row label="Stock losses (expiry, damage, shortage)" value={-Number(pl.inventory_loss)} />{Number(pl.inventory_gain) ? <Row label="Stock gains" value={Number(pl.inventory_gain)} /> : null}

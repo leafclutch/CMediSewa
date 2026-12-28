@@ -183,7 +183,7 @@ Saving asks for your password if you haven't entered it recently.
 | Cashier | Pharmacy | Counter sales and payments |
 | Nurse / health assistant | Registrar desk | Front-desk help, vitals |
 | Accountant | Admin | Expenses, finance, reports |
-| Lab technician | Lab | Phase 3 (not available yet) |
+| Lab technician | Lab | lab bills, tests and referrals (tick the lab permissions, see Lab in Part E) |
 
 **Invite someone:**
 1. Enter the person's name, job title and **either an email or a username** (a username is for staff without email; they sign in on the clinic's own link).
@@ -231,6 +231,16 @@ loose sale, returnable to vendor, barcodes (only if you use a scanner).
 Enter what is on the shelf **on the day you start**, one line per batch: item, unit, quantity,
 **batch number, expiry date, cost per unit, MRP per unit**. Check the totals before saving:
 stock entries can be corrected, never deleted.
+
+#### Glasses and lenses (optical shops)
+Where the shop stock mode is Optical or Both (Setup → Settings), use **Add glass / lens** in the catalogue. For a lens, copy its packet:
+
+1. Choose **Lens**, then the category, company and name (e.g. Hoya, Stellify 155S). Lenses are counted in **pcs**: one packet, one lens.
+2. **From the packet:** single vision, bifocal or progressive, then index (1.55), diameter (72), coating and code.
+3. **Powers:** type SPH and CYL as printed (-1.00 and -1.50), or use **Add a range of powers** for a whole set. Leave CYL empty for 0.00. Bifocal and progressive lenses also ask for ADD.
+4. Save. In **Stock → Opening stock**, pick the lens, choose **Open the power grid**, type how many you have of each power, enter one cost and MRP, and post.
+
+To find a lens anywhere, type its name and power: `stellify -1.00 -1.50` (SPH first, then CYL). Contact lenses and solutions that expire: turn on *Track batch number & expiry date* under More details.
 
 ### C9. Vendors (Pharmacy & stock → Vendors)
 Add each supplier (name, PAN/VAT, phone, contact person, payment terms in days, **delivery
@@ -332,6 +342,21 @@ back to the search for the next medicine. When done, **Enter in the empty search
 | **Bills** | Today's and earlier bills: **print**, **return items** (batch by batch; refund in cash or online, reduce what's owed, or put it into the patient's advance), **print the return slip**, **void** (same day only). |
 | **Stock** | What's on hand and stock counts (PIN level). Dues are collected at the Registrar desk or in Billing. |
 
+### Lab (`/employee/lab`)
+The lab is separate from the pharmacy. The clinic admin sees it at once; staff need permissions in **Setup → Staff & roles → the role → Lab**:
+
+- *Bill lab tests, add referrals and collect lab dues*
+- *Lab tests and rates*
+- *See the lab's bills and day list* (looking only)
+
+Set it up once: **Tests and rates** (name, rate, our lab or an outsource lab) and **Referrals** (doctor's name and number; the rest is optional). Your clinic's own doctors are there already, under **Our doctors**.
+
+1. **New bill:** search the mobile number. Choose the patient, or fill in title, name, sex and age.
+2. Choose who referred them: one of **Our doctors**, or someone under **Other referrals** (**+ Add new** adds a doctor without leaving the bill; **Self** if nobody did), then pick the tests under **Lab** or **Outsource lab**.
+3. Enter the discount (Rs. or %), the amount received and the mode, then **Create** and **Print**.
+
+To let patients leave a balance, allow dues and set the limit per patient in **Setup → Settings**. **Lab bills** lists each day; open a bill to collect what is due.
+
 ### E4. Admin: the rest of the menu
 
 | Menu | Use it to |
@@ -402,7 +427,7 @@ are recorded in the audit log, and you need the **manage patients** permission f
 - **No SMS** for now. **Online payments** are recorded manually (eSewa/Khalti/Fonepay reference).
 - **Patient dues from before go-live** can't be entered yet.
 - **English only** for now.
-- **Lab** comes in Phase 3.
+- **Lab:** billing, tests and referrals are ready. Entering results and printing lab reports come later.
 
 ---
 
