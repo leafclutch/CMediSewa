@@ -3,11 +3,14 @@ import { requireTenant, can } from "@/lib/auth/context";
 import { listItems, listOpticalProducts, packText, type OpticalKind } from "@/lib/inventory/data";
 import { ButtonLink, PageHeader } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
+import { variantPower } from "@/lib/inventory/lens-power";
+import { PowerGrid } from "@/components/inventory/power-grid";
 
 export const metadata = { title: "Catalogue" };
 export const dynamic = "force-dynamic";
 
 const SCHEDULE: Record<string, string> = { otc: "OTC", prescription_only: "Rx only", controlled: "Controlled", narcotic: "Narcotic" };
+const DESIGN_LABEL = { single_vision: "Single vision", bifocal: "Bifocal", progressive: "Progressive" } as const;
 const KIND_LABEL: Record<OpticalKind, string> = { glasses: "Glasses / Frame", lens: "Lens", accessory: "Accessory" };
 
 export default async function Medicines({ searchParams }: { searchParams: Promise<{ q?: string; view?: string; category?: string; company?: string; kind?: string }> }) {
@@ -99,14 +102,23 @@ export default async function Medicines({ searchParams }: { searchParams: Promis
                         <Link href={`/admin/medicines/optical/${p.id}`} className="font-medium text-pine hover:underline">{p.name}</Link>
                       ) : <span className="font-medium">{p.name}</span>}
                       <span className="block text-xs text-ink-faint">
-                        {KIND_LABEL[p.product_kind]} · {p.variants.length} variant{p.variants.length === 1 ? "" : "s"}
+                        {[p.lens_design ? DESIGN_LABEL[p.lens_design] : KIND_LABEL[p.product_kind], p.lens_index, p.diameter_mm ? `${p.diameter_mm} mm` : null, p.lens_coating].filter(Boolean).join(" · ")} · {p.variants.length} {p.product_kind === "lens" ? "power" : "variant"}{p.variants.length === 1 ? "" : "s"}
                         {p.track_expiry ? " · tracks expiry" : ""}
                         {!p.is_active ? " · inactive" : ""}
                       </span>
                     </td>
                     <td className="py-3 align-top">
+                      {p.product_kind === "lens" ? (
+                        <PowerGrid className="max-h-72 max-w-[34rem]" cells={p.variants.flatMap((v) => {
+                          const power = variantPower(v);
+                          const low = v.reorder_level !== null && v.onHand <= v.reorder_level;
+                          return power ? [{ id: v.item_id, power, content: (
+                            <span className={cn("inline-block min-w-7 rounded px-1.5 py-0.5", !v.is_active ? "text-ink-faint line-through" : low ? "bg-warn-tint font-medium text-warn" : v.onHand > 0 ? "font-medium" : "text-ink-faint")}>{v.onHand}</span>
+                          ) }] : [];
+                        })} />
+                      ) : null}
                       <div className="flex flex-wrap gap-1.5">
-                        {p.variants.map((v) => {
+                        {p.variants.filter((v) => p.product_kind !== "lens" || !variantPower(v)).map((v) => {
                           const low = v.reorder_level !== null && v.onHand <= v.reorder_level;
                           return (
                             <span key={v.item_id} className={cn(

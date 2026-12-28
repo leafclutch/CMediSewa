@@ -29,13 +29,13 @@ async function giveRole(c, tenant, memberId, templateKey) {
 
 const perms = async (c, m) => (await c.query(`select effective_permissions($1) p`, [m])).rows[0].p;
 
-test("modules: a launch tenant gets the 7 MVP modules; toggles and dependencies apply", async () => {
+test("modules: a launch tenant gets every module, the lab included (D-167); toggles and dependencies apply", async () => {
   await withTx(async (c) => {
     const t = await makeTenant(c);
     const mods = async () => (await c.query(`select effective_modules($1) m`, [t])).rows[0].m;
-    assert.deepEqual(await mods(), ["appointments", "consultation", "expenses_finance", "inventory", "pharmacy_counter", "purchasing", "website"]);
+    assert.deepEqual(await mods(), ["appointments", "consultation", "expenses_finance", "inventory", "lab", "pharmacy_counter", "purchasing", "website"]);
     await c.query(`insert into tenant_modules (tenant_id, module_key, enabled) values ($1, 'inventory', false)`, [t]);
-    assert.deepEqual(await mods(), ["appointments", "consultation", "expenses_finance", "website"]);
+    assert.deepEqual(await mods(), ["appointments", "consultation", "expenses_finance", "lab", "website"]);
   });
 });
 

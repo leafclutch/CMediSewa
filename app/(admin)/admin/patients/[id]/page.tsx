@@ -71,13 +71,15 @@ export default async function Patient({ params, searchParams }: { params: Promis
                   <label className="block"><span className={label}>Other phone</span><input name="alt_phone" type="tel" defaultValue={p.alt_phone ?? ""} className={field} /></label>
                   <label className="block sm:col-span-2"><span className={label}>Email</span><input name="email" type="email" defaultValue={p.email ?? ""} className={field} /></label>
                   <label className="block sm:col-span-2"><span className={label}>Address</span><input name="address" maxLength={200} defaultValue={p.address ?? ""} className={field} /></label>
+                  <label className="block"><span className={label}>Title</span><input name="title" maxLength={12} defaultValue={p.title ?? ""} className={field} placeholder="e.g. Mrs." /></label>
+                  <label className="block"><span className={label}>National ID</span><input name="national_id" maxLength={40} defaultValue={p.national_id ?? ""} className={field} /></label>
                   <label className="block"><span className={label}>Guardian</span><input name="guardian_name" maxLength={120} defaultValue={p.guardian_name ?? ""} className={field} /></label>
                   <label className="block"><span className={label}>Relation</span><input name="guardian_relation" maxLength={40} defaultValue={p.guardian_relation ?? ""} className={field} placeholder="e.g. mother" /></label>
                 </div>
               </ActionForm>
             ) : (
               <dl className="grid grid-cols-[8rem_1fr] gap-y-1.5 text-[0.95rem]">
-                {[["Phone", p.phone], ["Other phone", p.alt_phone], ["Email", p.email], ["Address", p.address], ["Guardian", p.guardian_name ? `${p.guardian_name}${p.guardian_relation ? ` (${p.guardian_relation})` : ""}` : null], ["Blood group", p.blood_group]]
+                {[["Phone", p.phone], ["Other phone", p.alt_phone], ["Email", p.email], ["Address", p.address], ["National ID", p.national_id], ["Guardian", p.guardian_name ? `${p.guardian_name}${p.guardian_relation ? ` (${p.guardian_relation})` : ""}` : null], ["Blood group", p.blood_group]]
                   .map(([k, v]) => <div key={k} className="contents"><dt className="text-ink-soft">{k}</dt><dd>{v ?? "—"}</dd></div>)}
               </dl>
             )}
@@ -144,7 +146,7 @@ export default async function Patient({ params, searchParams }: { params: Promis
             {p.bills.length === 0 ? <p className="px-5 py-4 text-ink-soft">No bills.</p> : (
               <ul className="divide-y divide-line">{p.bills.map((b) => (
                 <li key={b.id} className={cn("flex justify-between gap-3 px-5 py-2.5", b.status === "void" && "text-ink-faint line-through")}>
-                  <span>{bills ? <Link href={`/admin/billing/${b.id}`} className="text-pine hover:underline">{b.invoice_no}</Link> : b.invoice_no} <span className="text-sm text-ink-soft">{when(b.at, false)}, {b.source === "visit" ? "OPD" : "pharmacy"}</span></span>
+                  <span>{bills ? <Link href={`/admin/billing/${b.id}`} className="text-pine hover:underline">{b.invoice_no}</Link> : b.invoice_no} <span className="text-sm text-ink-soft">{when(b.at, false)}, {b.source === "visit" ? "OPD" : b.source === "lab" ? "lab" : "pharmacy"}</span></span>
                   <span className="tabular-nums">{npr(b.total)}{b.owed > 0 ? <span className="block text-right text-xs text-warn">owes {npr(b.owed)}</span> : null}</span>
                 </li>))}</ul>
             )}

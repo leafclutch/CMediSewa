@@ -2,8 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { saveOpticalProduct } from "@/app/actions/inventory";
-import type { OpticalKind, OpticalProductRow } from "@/lib/inventory/data";
+import { saveOpticalProduct, type OpticalVariantInput } from "@/app/actions/inventory";
+import type { LensDesign, OpticalKind, OpticalProductRow } from "@/lib/inventory/data";
+import { readPowers } from "@/lib/inventory/lens-power";
+import { blankPower, isEmptyPower, LensPowers, savedPower, type PowerRow } from "@/components/inventory/lens-powers";
 import { Button } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
 
@@ -17,7 +19,9 @@ const DEFAULT_CATEGORIES = [
   "Single Vision Lens", "Bifocal Lens", "Progressive Lens", "Blue Cut Lens",
   "Photochromic Lens", "Contact Lenses", "Lens Solutions", "Cases & Accessories",
 ];
-const LENS_INDICES = ["", "1.50", "1.56", "1.60", "1.67", "1.74"];
+const LENS_INDICES = ["1.50", "1.55", "1.56", "1.60", "1.67", "1.74"];
+const COATINGS = ["Anti-reflection", "Blue cut", "Photochromic", "Hard coat", "Uncoated"];
+const DESIGNS: [LensDesign, string][] = [["single_vision", "Single vision"], ["bifocal", "Bifocal"], ["progressive", "Progressive"]];
 const RIMS = [["", "—"], ["full_rim", "Full rim"], ["half_rim", "Half rim"], ["rimless", "Rimless"], ["other", "Other"]] as const;
 
 type VariantRow = {
@@ -34,26 +38,15 @@ type VariantRow = {
   frame_size: string;
   frame_material: string;
   frame_rim: string;
-  power_sph: string;
-  power_cyl: string;
-  lens_index: string;
-  lens_coating: string;
 };
 
 let seq = 0;
 const nextKey = () => `v${++seq}`;
-const blankVariant = (label = "", sph = ""): VariantRow => ({
-  key: nextKey(), item_id: null, variant_label: label, reorder_level: "", barcode: "", sku: "",
+const blankVariant = (): VariantRow => ({
+  key: nextKey(), item_id: null, variant_label: "", reorder_level: "", barcode: "", sku: "",
   is_active: true, hasStock: false, showSpecs: false,
   frame_color: "", frame_size: "", frame_material: "", frame_rim: "",
-  power_sph: sph, power_cyl: "", lens_index: "", lens_coating: "",
 });
-
-function formatPower(n: number): string {
-  const rounded = Math.round(n * 100) / 100;
-  if (Math.abs(rounded) < 0.001) return "0.00";
-  return `${rounded > 0 ? "+" : ""}${rounded.toFixed(2)}`;
-}
 
 /** Optical / Glass shop product form (D-164): Category -> Company -> Glasses/Lens -> Frames/Power variants. */
 export function OpticalProductForm({
@@ -68,32 +61,30 @@ export function OpticalProductForm({
   const [category, setCategory] = useState(product?.category ?? "");
   const [company, setCompany] = useState(product?.company ?? "");
   const [name, setName] = useState(product?.name ?? "");
-  const [unitName, setUnitName] = useState(product?.default_unit_name ?? (product?.product_kind === "lens" ? "pair" : "pcs"));
-  const [unitTouched, setUnitTouched] = useState(Boolean(product));
+  const [unitName, setUnitName] = useState(product?.default_unit_name ?? "pcs");
   const [trackExpiry, setTrackExpiry] = useState(product?.track_expiry ?? false);
   const [taxCategory, setTaxCategory] = useState(product?.tax_category ?? "exempt");
   const [notes, setNotes] = useState(product?.notes ?? "");
   const [isActive, setIsActive] = useState(product?.is_active ?? true);
+
+  // Lens: what the packet prints once for every power, and the powers themselves (D-166).
+  const [design, setDesign] = useState<LensDesign>(product?.lens_design ?? "single_vision");
+  const [lensIndex, setLensIndex] = useState(product?.lens_index ?? "");
+  const [diameter, setDiameter] = useState(product?.diameter_mm === null || product === null ? "" : String(product.diameter_mm));
+  const [coating, setCoating] = useState(product?.lens_coating ?? "");
+  const [modelCode, setModelCode] = useState(product?.model_code ?? "");
+  const [powers, setPowers] = useState<PowerRow[]>(() => (product?.product_kind === "lens" && product.variants.length ? product.variants.map(savedPower) : [blankPower()]));
+  const withAdd = design !== "single_vision";
 
   const [variants, setVariants] = useState<VariantRow[]>(() => product?.variants.length
     ? product.variants.map((v) => ({
         key: v.item_id, item_id: v.item_id, variant_label: v.variant_label,
         reorder_level: v.reorder_level === null ? "" : String(v.reorder_level),
         barcode: v.barcode ?? "", sku: v.sku ?? "", is_active: v.is_active, hasStock: v.hasStock,
-        showSpecs: Boolean(v.frame_color || v.frame_size || v.frame_material || v.frame_rim || v.lens_index || v.lens_coating || v.power_cyl !== null),
+        showSpecs: Boolean(v.frame_color || v.frame_size || v.frame_material || v.frame_rim),
         frame_color: v.frame_color ?? "", frame_size: v.frame_size ?? "", frame_material: v.frame_material ?? "", frame_rim: v.frame_rim ?? "",
-        power_sph: v.power_sph === null ? "" : formatPower(v.power_sph),
-        power_cyl: v.power_cyl === null ? "" : formatPower(v.power_cyl),
-        lens_index: v.lens_index ?? "", lens_coating: v.lens_coating ?? "",
       }))
     : [blankVariant()]);
-
-  // 1-click Lens Power Range Generator state
-  const [pFrom, setPFrom] = useState("-0.25");
-  const [pTo, setPTo] = useState("-4.00");
-  const [pStep, setPStep] = useState("0.25");
-  const [pPrefix, setPPrefix] = useState("");
-  const [genNote, setGenNote] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -102,73 +93,44 @@ export function OpticalProductForm({
   const categories = [...new Set([...lists.categories, ...DEFAULT_CATEGORIES])];
   const setVar = (key: string, patch: Partial<VariantRow>) => setVariants((vs) => vs.map((v) => (v.key === key ? { ...v, ...patch } : v)));
 
-  const changeKind = (next: OpticalKind) => {
-    setKind(next);
-    if (!unitTouched) setUnitName(next === "lens" ? "pair" : "pcs");
-  };
+  const variantHeading = kind === "glasses" ? "Frame variants" : kind === "lens" ? "Powers" : "Variants";
+  const variantColLabel = kind === "glasses" ? "Frame variant (colour / size / model)" : "Variant";
+  const variantPlaceholder = kind === "glasses" ? "e.g. Matte Black · 52mm" : "e.g. Hard Case Black";
+  const sampleBase = [company.trim(), name.trim()].filter(Boolean).join(" ") || (kind === "lens" ? "Hoya Stellify 155S" : "Ray-Ban Aviator");
+  const sampleVar = kind === "lens" ? "-1.00 / -1.50" : variants.find((v) => v.variant_label.trim())?.variant_label.trim() || "Matte Black · 52mm";
+  const count = kind === "lens" ? powers.filter((p) => !isEmptyPower(p)).length : variants.length;
 
-  const generatePowers = () => {
-    setGenNote(null);
-    const a = Number(pFrom), b = Number(pTo), step = Number(pStep);
-    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(step) || step <= 0) {
-      setGenNote("Enter valid From, To and Step powers (e.g. -0.25 to -4.00, step 0.25).");
-      return;
+  /** The rows to save, or the message that stops the save. */
+  const collect = (): OpticalVariantInput[] | string => {
+    if (kind === "lens") {
+      const rows = powers.filter((p) => !isEmptyPower(p));
+      const read = readPowers(rows, withAdd);
+      if (!read.ok) return read.error;
+      return rows.map((p, i) => ({
+        item_id: p.item_id, reorder_level: p.reorder_level, barcode: p.barcode, sku: p.sku, is_active: p.is_active, thickness_mm: p.thickness,
+        power_sph: read.powers[i]!.sph, power_cyl: read.powers[i]!.cyl, power_add: read.powers[i]!.add, lens_index: p.lens_index, lens_coating: p.lens_coating,
+      }));
     }
-    if (a < -30 || a > 30 || b < -30 || b > 30) {
-      setGenNote("Powers must be between -30.00 and +30.00.");
-      return;
-    }
-    const dir = b >= a ? 1 : -1;
-    const count = Math.floor(Math.abs(b - a) / step + 1e-9) + 1;
-    if (count > 80) {
-      setGenNote("Generate up to 80 powers at a time (use a smaller range or larger step).");
-      return;
-    }
-    const existing = new Set(variants.map((v) => v.variant_label.trim().toLowerCase()).filter(Boolean));
-    const added: VariantRow[] = [];
-    const pref = pPrefix.trim();
-    for (let i = 0; i < count; i++) {
-      const val = Math.round((a + dir * i * step) * 100) / 100;
-      const pText = formatPower(val);
-      const label = pref ? `${pref} ${pText}` : pText;
-      if (existing.has(label.toLowerCase())) continue;
-      existing.add(label.toLowerCase());
-      added.push(blankVariant(label, pText));
-    }
-    if (!added.length) {
-      setGenNote("All powers in that range are already in the list.");
-      return;
-    }
-    // Drop a lone empty placeholder row when generating.
-    setVariants((vs) => {
-      const cleaned = vs.length === 1 && !vs[0]!.variant_label.trim() && !vs[0]!.item_id ? [] : vs;
-      return [...cleaned, ...added];
-    });
-    setGenNote(`Added ${added.length} power variant${added.length === 1 ? "" : "s"}.`);
+    const clean = variants.filter((v) => v.variant_label.trim() || v.item_id);
+    if (!clean.length) return `Add at least one ${kind === "glasses" ? "frame variant" : "variant"}.`;
+    return clean.map((v) => ({
+      item_id: v.item_id, variant_label: v.variant_label, reorder_level: v.reorder_level, barcode: v.barcode, sku: v.sku, is_active: v.is_active,
+      frame_color: v.frame_color, frame_size: v.frame_size, frame_material: v.frame_material, frame_rim: v.frame_rim,
+    }));
   };
-
-  const variantHeading = kind === "glasses" ? "Frame variants" : kind === "lens" ? "Power variants" : "Variants";
-  const variantColLabel = kind === "glasses" ? "Frame variant (colour / size / model)" : kind === "lens" ? "Power (e.g. -1.50, +2.00, -1.00 / -0.50)" : "Variant";
-  const variantPlaceholder = kind === "glasses" ? "e.g. Matte Black · 52mm" : kind === "lens" ? "e.g. -1.50 or -1.00 / -0.50" : "e.g. Hard Case Black";
-  const sampleBase = [company.trim(), name.trim()].filter(Boolean).join(" ") || (kind === "lens" ? "Essilor Blue Cut 1.56" : "Ray-Ban Aviator");
-  const sampleVar = variants.find((v) => v.variant_label.trim())?.variant_label.trim() || (kind === "lens" ? "-1.50" : "Matte Black · 52mm");
 
   return (
-    <form className="space-y-6" onSubmit={(e) => {
+    <form className="space-y-6" onChange={() => setError(null)} onClick={() => setError(null)} onSubmit={(e) => {
       e.preventDefault();
       setError(null);
-      const clean = variants.filter((v) => v.variant_label.trim() || v.item_id);
-      if (!clean.length) { setError(`Add at least one ${kind === "glasses" ? "frame variant" : kind === "lens" ? "power" : "variant"}.`); return; }
+      const rows = collect();
+      if (typeof rows === "string") { setError(rows); return; }
       start(async () => {
         const res = await saveOpticalProduct(product?.id ?? null, {
           product_kind: kind, category, company, name, unit_name: unitName,
           track_expiry: trackExpiry, tax_category: taxCategory, notes, is_active: isActive,
-          variants: clean.map((v) => ({
-            item_id: v.item_id, variant_label: v.variant_label, reorder_level: v.reorder_level,
-            barcode: v.barcode, sku: v.sku, is_active: v.is_active,
-            frame_color: v.frame_color, frame_size: v.frame_size, frame_material: v.frame_material, frame_rim: v.frame_rim,
-            power_sph: v.power_sph, power_cyl: v.power_cyl, lens_index: v.lens_index, lens_coating: v.lens_coating,
-          })),
+          lens_design: design, lens_index: lensIndex, diameter_mm: diameter, lens_coating: coating, model_code: modelCode,
+          variants: rows,
         });
         if (res.ok) { router.push(backHref); router.refresh(); }
         else setError(res.error);
@@ -186,7 +148,7 @@ export function OpticalProductForm({
             ["accessory", "Accessory (case, solution…)"],
           ] as const).map(([v, l]) => (
             <button key={v} type="button" role="radio" aria-checked={kind === v} disabled={lockedKind}
-              onClick={() => changeKind(v)}
+              onClick={() => setKind(v)}
               className={cn("rounded-control border px-3.5 py-2 text-sm", kind === v ? "border-pine bg-pine-tint font-medium text-pine-deep" : "border-line-strong")}>
               {l}
             </button>
@@ -210,22 +172,47 @@ export function OpticalProductForm({
         <label className="block sm:col-span-3">
           <span className={lbl}>{kind === "glasses" ? "Glasses / Model name" : kind === "lens" ? "Lens name / series" : "Product name"}</span>
           <input value={name} onChange={(e) => setName(e.target.value)} required
-            placeholder={kind === "glasses" ? "e.g. Aviator RB3025 or TR90 Half-Rim" : kind === "lens" ? "e.g. Blue Cut 1.56 ARC" : "e.g. Microfiber Cleaning Kit"}
+            placeholder={kind === "glasses" ? "e.g. Aviator RB3025 or TR90 Half-Rim" : kind === "lens" ? "e.g. Stellify 155S" : "e.g. Microfiber Cleaning Kit"}
             className={field} />
         </label>
 
         <label className="block">
           <span className={lbl}>Counted in</span>
           <select value={["pcs", "pair", "box", "bottle"].includes(unitName) ? unitName : "pcs"} disabled={Boolean(product?.hasStock)}
-            onChange={(e) => { setUnitName(e.target.value); setUnitTouched(true); }} className={field}>
+            onChange={(e) => setUnitName(e.target.value)} className={field}>
             <option value="pcs">pcs</option>
             <option value="pair">pair</option>
             <option value="box">box</option>
             <option value="bottle">bottle</option>
           </select>
-          <span className={hint}>{product?.hasStock ? "Fixed once stocked" : kind === "lens" ? "Usually pair or pcs" : "Usually pcs"}</span>
+          <span className={hint}>{product?.hasStock ? "Fixed once stocked" : kind === "lens" ? "pcs: one packet, one lens" : "Usually pcs"}</span>
         </label>
       </section>
+
+      {kind === "lens" ? (
+        <section className="grid gap-4 rounded-panel border border-line bg-surface p-5 sm:grid-cols-4">
+          <div className="sm:col-span-4">
+            <h2 className="font-semibold">From the packet</h2>
+            <p className="text-sm text-ink-soft">The same on every packet of this lens, whatever its power.</p>
+          </div>
+          <div className="flex flex-wrap gap-2 sm:col-span-4" role="radiogroup" aria-label="Lens type">
+            {DESIGNS.map(([v, l]) => (
+              <button key={v} type="button" role="radio" aria-checked={design === v} onClick={() => setDesign(v)}
+                className={cn("rounded-control border px-3.5 py-2 text-sm", design === v ? "border-pine bg-pine-tint font-medium text-pine-deep" : "border-line-strong")}>{l}</button>
+            ))}
+          </div>
+          <label className="block"><span className={lbl}>Index</span>
+            <input value={lensIndex} onChange={(e) => setLensIndex(e.target.value)} list="dl-opt-index" inputMode="decimal" placeholder="e.g. 1.55" className={field} /></label>
+          <label className="block"><span className={lbl}>Diameter (mm)</span>
+            <input value={diameter} onChange={(e) => setDiameter(e.target.value)} inputMode="decimal" placeholder="e.g. 72" className={field} /></label>
+          <label className="block"><span className={lbl}>Coating</span>
+            <input value={coating} onChange={(e) => setCoating(e.target.value)} list="dl-opt-coatings" placeholder="e.g. Anti-reflection" className={field} /></label>
+          <label className="block"><span className={lbl}>Code</span>
+            <input value={modelCode} onChange={(e) => setModelCode(e.target.value)} placeholder="e.g. SL155SV-H" className={field} /></label>
+          <datalist id="dl-opt-index">{LENS_INDICES.map((x) => <option key={x} value={x} />)}</datalist>
+          <datalist id="dl-opt-coatings">{COATINGS.map((x) => <option key={x} value={x} />)}</datalist>
+        </section>
+      ) : null}
 
       {/* 2. Variants: Frames (for glasses) or Powers (for lenses) */}
       <section className="space-y-4 rounded-panel border border-line bg-surface p-5">
@@ -236,44 +223,10 @@ export function OpticalProductForm({
               Each variant tracks its own stock, price and sales. On bills it prints as <span className="font-medium text-ink">{sampleBase} — {sampleVar}</span>.
             </p>
           </div>
-          <span className="text-sm text-ink-faint">{variants.length} variant{variants.length === 1 ? "" : "s"}</span>
+          <span className="text-sm text-ink-faint">{count} {kind === "lens" ? "power" : "variant"}{count === 1 ? "" : "s"}</span>
         </div>
 
-        {/* 1-click Power Range Generator for Lenses */}
-        {kind === "lens" ? (
-          <div className="rounded-control border border-pine/30 bg-pine-tint/40 p-3.5">
-            <p className="mb-2 text-sm font-medium text-pine-deep">Quick power range generator</p>
-            <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_1.2fr_auto] sm:items-end">
-              <label className="block"><span className="mb-1 block text-xs text-ink-soft">From power</span>
-                <input value={pFrom} onChange={(e) => setPFrom(e.target.value)} placeholder="-0.25" className={small} /></label>
-              <label className="block"><span className="mb-1 block text-xs text-ink-soft">To power</span>
-                <input value={pTo} onChange={(e) => setPTo(e.target.value)} placeholder="-4.00" className={small} /></label>
-              <label className="block"><span className="mb-1 block text-xs text-ink-soft">Step</span>
-                <select value={pStep} onChange={(e) => setPStep(e.target.value)} className={small}>
-                  <option value="0.25">0.25</option>
-                  <option value="0.50">0.50</option>
-                  <option value="1.00">1.00</option>
-                </select></label>
-              <label className="block"><span className="mb-1 block text-xs text-ink-soft">Prefix (optional)</span>
-                <input value={pPrefix} onChange={(e) => setPPrefix(e.target.value)} placeholder="e.g. SPH or blank" className={small} /></label>
-              <Button type="button" tone="secondary" onClick={generatePowers}>Generate powers</Button>
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-              <button type="button" className="rounded-control border border-line-strong bg-surface px-2 py-1 hover:bg-sunken"
-                onClick={() => { setPFrom("-0.25"); setPTo("-4.00"); setPStep("0.25"); }}>Minus −0.25 to −4.00</button>
-              <button type="button" className="rounded-control border border-line-strong bg-surface px-2 py-1 hover:bg-sunken"
-                onClick={() => { setPFrom("+0.50"); setPTo("+3.50"); setPStep("0.25"); }}>Plus +0.50 to +3.50</button>
-              <button type="button" className="rounded-control border border-line-strong bg-surface px-2 py-1 hover:bg-sunken"
-                onClick={() => {
-                  if (!variants.some((v) => v.variant_label.trim().toLowerCase() === "plano (0.00)")) {
-                    setVariants((vs) => [...(vs.length === 1 && !vs[0]!.variant_label.trim() && !vs[0]!.item_id ? [] : vs), blankVariant("Plano (0.00)", "0.00")]);
-                  }
-                }}>+ Plano (0.00)</button>
-              {genNote ? <span className="text-pine-deep">{genNote}</span> : null}
-            </div>
-          </div>
-        ) : null}
-
+        {kind === "lens" ? <LensPowers rows={powers} setRows={setPowers} withAdd={withAdd} unitName={unitName} /> : (<>
         <div className="space-y-2">
           <div className="hidden grid-cols-[2fr_0.7fr_1fr_auto] gap-2 px-1 text-xs text-ink-faint sm:grid">
             <span>{variantColLabel}</span><span>Reorder at ({unitName})</span><span>Barcode (optional)</span><span />
@@ -316,19 +269,6 @@ export function OpticalProductForm({
                       <label className="block"><span className="mb-0.5 block text-xs text-ink-soft">Material</span>
                         <input value={v.frame_material} onChange={(e) => setVar(v.key, { frame_material: e.target.value })} placeholder="e.g. TR90, Metal" className={small} /></label>
                     </>
-                  ) : kind === "lens" ? (
-                    <>
-                      <label className="block"><span className="mb-0.5 block text-xs text-ink-soft">SPH</span>
-                        <input value={v.power_sph} onChange={(e) => setVar(v.key, { power_sph: e.target.value })} placeholder="-1.50" className={small} /></label>
-                      <label className="block"><span className="mb-0.5 block text-xs text-ink-soft">CYL</span>
-                        <input value={v.power_cyl} onChange={(e) => setVar(v.key, { power_cyl: e.target.value })} placeholder="-0.50" className={small} /></label>
-                      <label className="block"><span className="mb-0.5 block text-xs text-ink-soft">Index</span>
-                        <select value={v.lens_index} onChange={(e) => setVar(v.key, { lens_index: e.target.value })} className={small}>
-                          {LENS_INDICES.map((ix) => <option key={ix} value={ix}>{ix || "—"}</option>)}
-                        </select></label>
-                      <label className="block"><span className="mb-0.5 block text-xs text-ink-soft">Coating</span>
-                        <input value={v.lens_coating} onChange={(e) => setVar(v.key, { lens_coating: e.target.value })} placeholder="e.g. Blue Cut, ARC" className={small} /></label>
-                    </>
                   ) : null}
                   <label className="block sm:col-span-2"><span className="mb-0.5 block text-xs text-ink-soft">SKU / Model code (optional)</span>
                     <input value={v.sku} onChange={(e) => setVar(v.key, { sku: e.target.value })} placeholder="Optional" className={small} /></label>
@@ -340,8 +280,9 @@ export function OpticalProductForm({
 
         <button type="button" className="text-sm font-medium text-pine hover:underline"
           onClick={() => setVariants((vs) => [...vs, blankVariant()])}>
-          + Add {kind === "glasses" ? "frame variant" : kind === "lens" ? "power variant" : "variant"}
+          + Add {kind === "glasses" ? "frame variant" : "variant"}
         </button>
+        </>)}
       </section>
 
       {/* 3. Optional extras folded away (D-149 style) */}

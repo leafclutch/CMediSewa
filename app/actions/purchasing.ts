@@ -90,10 +90,11 @@ export async function postPurchase(input: {
   billDiscount?: number; roundOff?: number; cash?: number; online?: number; channel?: string | null; note?: string;
 }): Promise<{ ok: true; id: string } | Fail> {
   const ctx = await requireTenant({ operation: "stock.post", permission: "manage_purchases", allowPendingTenant: true, next: "/admin/purchases/new" });
+  if ((input.lines ?? []).length > 200) return { ok: false, error: "That is more than 200 lines. Split it into two, so no line is lost." };
   if (!UUID.test(input.idempotencyKey) || !UUID.test(input.vendorId) || !UUID.test(input.storeId)) return { ok: false, error: "Choose the vendor and the store." };
   const { data, error } = await serviceClient().rpc("post_purchase_invoice", {
     p_tenant: ctx.tenantId, p_idempotency_key: input.idempotencyKey, p_vendor: input.vendorId, p_vendor_invoice_no: String(input.billNo ?? "").slice(0, 40),
-    p_vendor_invoice_date: input.billDate, p_store: input.storeId, p_lines: (input.lines ?? []).slice(0, 200), p_bill_discount: money(input.billDiscount),
+    p_vendor_invoice_date: input.billDate, p_store: input.storeId, p_lines: input.lines ?? [], p_bill_discount: money(input.billDiscount),
     p_round_off: money(input.roundOff), p_paid_cash: money(input.cash), p_paid_online: money(input.online), p_online_channel: input.channel || null,
     p_note: String(input.note ?? "").slice(0, 300), p_by: ctx.memberId, p_session_level: ctx.level, p_device: ctx.deviceId,
   });
@@ -162,9 +163,10 @@ export async function batchOnFile(itemId: string, batchNo: string): Promise<{ ex
 export async function createPurchaseOrder(input: { vendorId: string; storeId: string; expected?: string; note?: string; lines: { item_id: string; unit_id: string; qty: number | string; expected_unit_cost?: number | string | null }[] }):
   Promise<{ ok: true; id: string } | Fail> {
   const ctx = await requireTenant({ operation: "stock.operate", permission: "manage_purchases", allowPendingTenant: true, next: "/admin/purchases/orders" });
+  if ((input.lines ?? []).length > 200) return { ok: false, error: "That is more than 200 lines. Split it into two, so no line is lost." };
   const { data, error } = await serviceClient().rpc("create_purchase_order", {
     p_tenant: ctx.tenantId, p_by: ctx.memberId, p_vendor: input.vendorId, p_store: input.storeId, p_expected: input.expected || null,
-    p_note: String(input.note ?? "").slice(0, 300), p_lines: (input.lines ?? []).slice(0, 200),
+    p_note: String(input.note ?? "").slice(0, 300), p_lines: input.lines ?? [],
   });
   if (error) return { ok: false, error: friendlier(error) };
   revalidatePath("/admin/purchases/orders");
@@ -199,10 +201,11 @@ export async function postPurchaseReturn(input: {
   channel?: string | null; note?: string; lines: { batch_id: string; qty_base: number; reason: string }[];
 }): Promise<{ ok: true; id: string } | Fail> {
   const ctx = await requireTenant({ operation: "stock.post", permission: "return_to_vendor", allowPendingTenant: true, next: "/admin/purchases/returns/new" });
+  if ((input.lines ?? []).length > 200) return { ok: false, error: "That is more than 200 lines. Split it into two, so no line is lost." };
   const { data, error } = await serviceClient().rpc("post_purchase_return", {
     p_tenant: ctx.tenantId, p_idempotency_key: input.idempotencyKey, p_vendor: input.vendorId, p_store: input.storeId, p_invoice: input.invoiceId || null,
     p_settlement: input.settlement, p_channel: input.settlement === "online_refund" ? input.channel ?? null : null, p_note: String(input.note ?? "").slice(0, 300),
-    p_lines: (input.lines ?? []).slice(0, 200), p_by: ctx.memberId, p_session_level: ctx.level, p_device: ctx.deviceId,
+    p_lines: input.lines ?? [], p_by: ctx.memberId, p_session_level: ctx.level, p_device: ctx.deviceId,
   });
   if (error) return { ok: false, error: friendlier(error) };
   refresh(input.vendorId);

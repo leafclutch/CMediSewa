@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { findItems, findOpticalProducts, postOpeningStock, type OpeningLine } from "@/app/actions/inventory";
 import type { ItemRow, OpticalProductRow } from "@/lib/inventory/data";
 import type { StockMode } from "@/lib/auth/context";
+import { variantPower } from "@/lib/inventory/lens-power";
+import { PowerGrid } from "@/components/inventory/power-grid";
 import { Button } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
 
@@ -73,7 +75,7 @@ function OpticalProductLoader({ onLoad }: { onLoad: (p: OpticalProductRow, defau
             <input value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" placeholder="Optional" className={small} /></label>
           <label className="w-28"><span className="mb-0.5 block text-xs text-ink-soft">Default MRP</span>
             <input value={mrp} onChange={(e) => setMrp(e.target.value)} inputMode="decimal" placeholder="Optional" className={small} /></label>
-          <Button type="button" tone="secondary" onClick={() => { onLoad(picked, cost, mrp); setPicked(null); setCost(""); setMrp(""); }}>Add all variants</Button>
+          <Button type="button" tone="secondary" onClick={() => { onLoad(picked, cost, mrp); setPicked(null); setCost(""); setMrp(""); }}>{picked.product_kind === "lens" && !picked.track_expiry ? "Open the power grid" : "Add all variants"}</Button>
           <button type="button" className="px-2 py-1.5 text-sm text-ink-soft hover:underline" onClick={() => setPicked(null)}>Cancel</button>
         </div>
       ) : (
@@ -97,6 +99,32 @@ function OpticalProductLoader({ onLoad }: { onLoad: (p: OpticalProductRow, defau
   );
 }
 
+type Tray = { product: OpticalProductRow; cost: string; mrp: string; qty: Record<string, string> };
+const inTray = (p: OpticalProductRow) => p.variants.filter((v) => v.is_active && variantPower(v));
+
+/** One lens as an SPH x CYL tray: type how many of each power, one cost and MRP for all of them. */
+function LensTray({ tray, onChange, onRemove }: { tray: Tray; onChange: (t: Tray) => void; onRemove: () => void }) {
+  const { product: p } = tray;
+  const total = Object.values(tray.qty).reduce((s, q) => s + (Number(q) || 0), 0);
+  return (
+    <section className="space-y-2 rounded-control border border-line p-3" aria-label={`${p.name} powers`}>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-44 flex-1 text-sm"><span className="font-medium">{[p.company, p.name].filter(Boolean).join(" ")}</span>
+          <span className="block text-xs text-ink-soft">{total} {p.default_unit_name} entered. Empty boxes are not posted.</span></div>
+        <label className="w-28"><span className="mb-0.5 block text-xs text-ink-soft">Cost / {p.default_unit_name}</span>
+          <input value={tray.cost} onChange={(e) => onChange({ ...tray, cost: e.target.value })} inputMode="decimal" className={small} /></label>
+        <label className="w-28"><span className="mb-0.5 block text-xs text-ink-soft">MRP / {p.default_unit_name}</span>
+          <input value={tray.mrp} onChange={(e) => onChange({ ...tray, mrp: e.target.value })} inputMode="decimal" className={small} /></label>
+        <button type="button" className="px-2 py-1.5 text-sm text-ink-soft hover:text-alert" onClick={onRemove}>Remove</button>
+      </div>
+      <PowerGrid cells={inTray(p).map((v) => ({ id: v.item_id, power: variantPower(v)!, content: (
+        <input value={tray.qty[v.item_id] ?? ""} onChange={(e) => onChange({ ...tray, qty: { ...tray.qty, [v.item_id]: e.target.value } })} inputMode="decimal"
+          aria-label={`Quantity of ${v.variant_label}`} className="w-14 rounded-control border border-line-strong bg-surface px-1.5 py-1 text-center text-sm" />
+      ) }))} />
+    </section>
+  );
+}
+
 /** Opening stock (W-40): what is on the shelf on day one, lot by lot. Posted once, to the ledger
  *  and the accounts (Dr Inventory / Cr Opening balances). */
 export function OpeningStockForm({ storeId, storeName, stockMode = "pharmacy" }: { storeId: string; storeName: string; stockMode?: StockMode }) {
@@ -106,13 +134,18 @@ export function OpeningStockForm({ storeId, storeName, stockMode = "pharmacy" }:
   const [pending, start] = useTransition();
   const key = useRef(crypto.randomUUID());
   const set = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const total = rows.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.unit_cost) || 0), 0);
+  const [trays, setTrays] = useState<Tray[]>([]);
+  const trayLines = trays.flatMap((t) => inTray(t.product).filter((v) => (t.qty[v.item_id] ?? "").trim() && Number(t.qty[v.item_id]) !== 0).map((v) => ({ t, v, qty: t.qty[v.item_id]!.trim() })));
+  const total = rows.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.unit_cost) || 0), 0) + trayLines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.t.cost) || 0), 0);
 
   // In optical mode, hide Batch & Expiry columns unless at least one picked item tracks expiry or is a medicine.
   const showBatchCols = stockMode === "pharmacy" || rows.some((r) => needsBatch(r.item));
 
   const loadOpticalProduct = (p: OpticalProductRow, defaultCost: string, defaultMrp: string) => {
-    const activeVars = p.variants.filter((v) => v.is_active);
+    // Lenses are typed into a tray; anything with batches and expiry, or no readable power, line by line.
+    const tray = p.product_kind === "lens" && !p.track_expiry;
+    if (tray && inTray(p).length) setTrays((ts) => (ts.some((t) => t.product.id === p.id) ? ts : [...ts, { product: p, cost: defaultCost, mrp: defaultMrp, qty: {} }]));
+    const activeVars = p.variants.filter((v) => v.is_active && !(tray && variantPower(v)));
     if (!activeVars.length) return;
     const newRows: Row[] = activeVars.map((v) => {
       const displayName = [p.company, p.name].filter(Boolean).join(" ") + ` — ${v.variant_label}`;
@@ -125,7 +158,7 @@ export function OpeningStockForm({ storeId, storeName, stockMode = "pharmacy" }:
         optical: {
           product_id: p.id, product_kind: p.product_kind, product_name: p.name, variant_label: v.variant_label, sort_order: v.sort_order,
           frame_color: v.frame_color, frame_size: v.frame_size, frame_material: v.frame_material, frame_rim: v.frame_rim,
-          power_sph: v.power_sph, power_cyl: v.power_cyl, lens_index: v.lens_index, lens_coating: v.lens_coating,
+          power_sph: v.power_sph, power_cyl: v.power_cyl, power_add: v.power_add, lens_index: v.lens_index, lens_coating: v.lens_coating,
         },
       };
       return { item: it, unit_id: v.unit_id, qty: "", batch_no: "", expiry_date: "", unit_cost: defaultCost, mrp: defaultMrp, override_reason: "" };
@@ -140,6 +173,8 @@ export function OpeningStockForm({ storeId, storeName, stockMode = "pharmacy" }:
   return (
     <div className="space-y-3">
       {stockMode !== "pharmacy" ? <OpticalProductLoader onLoad={loadOpticalProduct} /> : null}
+      {trays.map((t) => <LensTray key={t.product.id} tray={t} onChange={(n) => { setMsg(null); setTrays((ts) => ts.map((x) => (x.product.id === n.product.id ? n : x))); }}
+        onRemove={() => setTrays((ts) => ts.filter((x) => x.product.id !== t.product.id))} />)}
       <div className={cn("hidden gap-2 px-1 text-xs text-ink-faint lg:grid",
         showBatchCols ? "grid-cols-[2fr_1fr_0.8fr_1fr_1.1fr_0.9fr_0.9fr_auto]" : "grid-cols-[2.4fr_0.8fr_0.8fr_1fr_1fr_auto]")}>
         <span>{stockMode === "optical" ? "Product & variant" : "Item"}</span>
@@ -183,16 +218,22 @@ export function OpeningStockForm({ storeId, storeName, stockMode = "pharmacy" }:
         <span className="ml-auto text-sm text-ink-soft">Value at cost: Rs. {total.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
       </div>
       {msg ? <p role={msg.ok ? "status" : "alert"} className={cn("rounded-control px-3 py-2 text-sm", msg.ok ? "bg-ok-tint text-ok" : "bg-alert-tint text-alert")}>{msg.text}</p> : null}
-      <Button type="button" disabled={pending || !rows.some((r) => r.item && Number(r.qty) > 0)} onClick={() => {
+      <Button type="button" disabled={pending || (!trayLines.length && !rows.some((r) => r.item && Number(r.qty) > 0))} onClick={() => {
         const filled = rows.filter((r) => r.item && Number(r.qty) > 0);
-        if (!filled.length) return;
-        if (!window.confirm(`Post this opening stock (${filled.length} line${filled.length === 1 ? "" : "s"}) into ${storeName}? It goes into the stock ledger and the accounts and can't be edited, only corrected by an adjustment.`)) return;
+        const n = filled.length + trayLines.length;
+        if (!n) return;
+        const bad = trayLines.find((l) => !(Number(l.qty) > 0));
+        if (bad) { setMsg({ ok: false, text: `${bad.t.product.name} ${bad.v.variant_label}: "${bad.qty}" isn't a quantity.` }); return; }
+        const priceless = trays.find((t) => trayLines.some((l) => l.t === t) && !(Number(t.cost) > 0 && Number(t.mrp) > 0));
+        if (priceless) { setMsg({ ok: false, text: `${priceless.product.name}: enter its cost and MRP.` }); return; }
+        if (!window.confirm(`Post this opening stock (${n} line${n === 1 ? "" : "s"}) into ${storeName}? It goes into the stock ledger and the accounts and can't be edited, only corrected by an adjustment.`)) return;
         start(async () => {
           const lines: OpeningLine[] = filled.map((r) => ({ item_id: r.item!.id, unit_id: r.unit_id, qty: r.qty, batch_no: r.batch_no, expiry_date: r.expiry_date,
             unit_cost: r.unit_cost || "0", mrp: r.mrp, override_reason: r.override_reason }));
+          for (const l of trayLines) lines.push({ item_id: l.v.item_id, unit_id: l.v.unit_id, qty: l.qty, unit_cost: l.t.cost, mrp: l.t.mrp });
           const res = await postOpeningStock({ idempotencyKey: key.current, storeId, lines });
           setMsg(res.ok ? { ok: true, text: res.message } : { ok: false, text: res.error });
-          if (res.ok) { key.current = crypto.randomUUID(); setRows([blank()]); router.refresh(); }
+          if (res.ok) { key.current = crypto.randomUUID(); setRows([blank()]); setTrays([]); router.refresh(); }
         });
       }}>{pending ? "Posting…" : "Post opening stock"}</Button>
     </div>

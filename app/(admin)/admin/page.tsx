@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getAlerts, type StockAlert } from "@/lib/inventory/data";
 import { getDeskSetup, getToday, todayIn } from "@/lib/desk/data";
 import { patientsWithDues } from "@/lib/pharmacy/data";
+import { runReport } from "@/lib/reports/data";
 import { Panel, ButtonLink } from "@/components/ui/primitives";
 import { can, requireTenant } from "@/lib/auth/context";
 import { financeReport, lastFinanceCheck, profitAndLoss } from "@/lib/finance/data";
@@ -19,6 +20,8 @@ export const dynamic = "force-dynamic";
 const npr = (n: number) => `Rs. ${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+const BILL_FROM: Record<string, string> = { visit: "OPD", counter: "Pharmacy", dispensing: "Pharmacy", lab: "Lab" };
+
 type Need = { tone: "alert" | "warn" | "plain"; text: string; href: string; action: string };
 
 // The owner's day at a glance (D-156). The BS date leads; the patient flow is drawn as the
@@ -33,7 +36,7 @@ export default async function AdminDashboard() {
   const seesDues = can(ctx, "view_billing");
   const money = can(ctx, "view_finance") || can(ctx, "view_reports");
   const today = todayIn();
-  const [setup, desk, board, alerts, fin, pl, check, requests, dues] = await Promise.all([
+  const [setup, desk, board, alerts, fin, pl, check, requests, dues, bills] = await Promise.all([
     seesSetup ? getSetupStatus(ctx.tenantId) : Promise.resolve({ items: [], blockers: [] }),
     seesDesk ? getDeskSetup(ctx.tenantId) : Promise.resolve(null),
     seesDesk ? getToday(ctx.tenantId, today) : Promise.resolve(null),
@@ -43,6 +46,7 @@ export default async function AdminDashboard() {
     can(ctx, "view_finance") ? lastFinanceCheck(ctx.tenantId) : Promise.resolve(null),
     seesRequests ? serviceClient().from("appointments").select("id", { count: "exact", head: true }).eq("tenant_id", ctx.tenantId).eq("status", "requested") : Promise.resolve({ count: 0 }),
     seesDues ? patientsWithDues(ctx.tenantId) : Promise.resolve([]),
+    seesDues || money ? runReport(ctx.tenantId, "sales", { from: today, to: today, days: 0, store: null }) : Promise.resolve([]),
   ]);
   const { items: SETUP, blockers } = setup;
   const setupDone = SETUP.filter((s) => s.done).length;
@@ -68,6 +72,11 @@ export default async function AdminDashboard() {
   if (count("low_stock")) needs.push({ tone: "plain", text: `${plural(count("low_stock"), "medicine")} at the reorder level`, href: "/admin/stock/reorder", action: "Reorder" });
   if (owed > 0) needs.push({ tone: "plain", text: `${npr(owed)} owed by ${plural(dues.length, "patient")}`, href: "/admin/billing", action: "Collect" });
   if (check?.mismatches) needs.push({ tone: "alert", text: `Books check: ${plural(check.mismatches, "figure")} differ`, href: "/admin/finance", action: "Review" });
+
+  // Lab bills are booked as services; a bill is only voided on its own day, so today's live ones are today's lab sales.
+  const issued = bills.filter((b) => b.status === "issued");
+  const labToday = issued.filter((b) => b.source === "lab").reduce((s, b) => s + Number(b.total), 0);
+  const showLab = labToday > 0 || can(ctx, "view_lab");
 
   const at = new Date();
   const [bsYear, bsMonth, bsDay] = formatBs(adToBs(localDate(at))).split(" ");
@@ -142,6 +151,20 @@ export default async function AdminDashboard() {
             </Panel>
           ) : null}
 
+          {seesDues ? (
+            <Panel titleClassName="text-lg" title="Bills today" aside={<Link className="text-[0.95rem] font-medium text-pine hover:underline" href="/admin/billing">All bills ({issued.length})</Link>} flush>
+              {bills.length === 0 ? <p className="px-5 py-4 text-ink-soft">No bills yet today.</p> : (
+                <ul className="divide-y divide-line">{bills.slice(0, 8).map((b) => (
+                  <li key={String(b.invoice_id)}><Link href={`/admin/billing/${b.invoice_id}`} className="flex items-center gap-x-4 px-5 py-3 hover:bg-sunken">
+                    <span className="w-20 shrink-0 text-[0.95rem] text-ink-soft">{BILL_FROM[String(b.source)] ?? String(b.source)}</span>
+                    <span className="min-w-0 flex-1"><span className="block truncate">{String(b.customer)}</span><span className="block text-sm text-ink-soft">{String(b.invoice_no)}</span></span>
+                    <span className="shrink-0 text-right tabular-nums"><span className={cn("block", b.status === "void" && "text-ink-faint line-through")}>{npr(Number(b.total))}</span>
+                      {b.status === "void" ? <span className="block text-sm text-ink-soft">Void</span> : Number(b.outstanding) > 0 ? <span className="block text-sm text-warn">{npr(Number(b.outstanding))} owed</span> : null}</span>
+                  </Link></li>))}</ul>
+              )}
+            </Panel>
+          ) : null}
+
           {seesDesk ? (
             <Panel titleClassName="text-lg" title="OPD queues" aside={can(ctx, "view_queue") ? <Link className="text-[0.95rem] font-medium text-pine hover:underline" href="/employee/registrar">Registrar view</Link> : null} flush>
               <ul className="divide-y divide-line">
@@ -173,7 +196,8 @@ export default async function AdminDashboard() {
           {fin && pl ? (
             <Panel titleClassName="text-lg" title="Money today" aside={can(ctx, "view_finance") ? <Link className="text-[0.95rem] font-medium text-pine hover:underline" href="/admin/finance">Finance</Link> : null}>
               <dl className="money-ledger grid grid-cols-[1fr_auto] gap-y-2.5 text-[1.0625rem] tabular-nums">
-                <dt className="text-ink-soft">OPD and services</dt><dd className="text-right">{npr(Number(pl.revenue_services))}</dd>
+                <dt className="text-ink-soft">OPD and services</dt><dd className="text-right">{npr(Number(pl.revenue_services) - labToday)}</dd>
+                {showLab ? <><dt className="text-ink-soft">Lab</dt><dd className="text-right">{npr(labToday)}</dd></> : null}
                 <dt className="text-ink-soft">Pharmacy</dt><dd className="text-right">{npr(Number(pl.revenue_pharmacy))}</dd>
                 <dt className="mt-3 border-t border-line pt-3 text-ink-soft">Cash received</dt><dd className="mt-3 border-t border-line pt-3 text-right">{npr(cashIn)}</dd>
                 <dt className="text-ink-soft">Online received</dt><dd className="text-right">{npr(onlineIn)}</dd>

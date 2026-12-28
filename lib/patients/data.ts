@@ -30,7 +30,7 @@ export async function patientCounts(tenantId: string) {
 }
 
 export type PatientRecord = {
-  id: string; mrn: string; full_name: string; full_name_ne: string | null; sex: string; date_of_birth: string | null; age_years: number | null; age: string;
+  id: string; mrn: string; full_name: string; full_name_ne: string | null; title: string | null; national_id: string | null; sex: string; date_of_birth: string | null; age_years: number | null; age: string;
   phone: string | null; alt_phone: string | null; email: string | null; address: string | null; guardian_name: string | null; guardian_relation: string | null;
   blood_group: string | null; created_via: string; possible_duplicate: boolean; created_at: string;
   visits: { id: string; date: string; token: number; doctor: string; status: string }[];
@@ -55,7 +55,7 @@ export async function getPatient(tenantId: string, id: string): Promise<PatientR
   const name = new Map(rows<{ id: string; display_name: string }>(docs, "members").map((m) => [m.id, m.display_name]));
   const owedBy = new Map(rows<{ invoice_id: string; outstanding: number }>(open, "open bills").map((o) => [o.invoice_id, Number(o.outstanding)]));
   return {
-    id: p.id, mrn: p.mrn, full_name: p.full_name, full_name_ne: p.full_name_ne, sex: p.sex, date_of_birth: p.date_of_birth, age_years: p.age_years,
+    id: p.id, mrn: p.mrn, full_name: p.full_name, full_name_ne: p.full_name_ne, title: p.title, national_id: p.national_id, sex: p.sex, date_of_birth: p.date_of_birth, age_years: p.age_years,
     age: ageText(p.date_of_birth, p.age_years, p.created_at), phone: p.phone, alt_phone: p.alt_phone, email: p.email, address: p.address,
     guardian_name: p.guardian_name, guardian_relation: p.guardian_relation, blood_group: p.blood_group, created_via: p.created_via,
     possible_duplicate: p.possible_duplicate, created_at: p.created_at,

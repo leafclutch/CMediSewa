@@ -4,6 +4,7 @@ import { lastReconciliation, packText, type Unit } from "@/lib/inventory/data";
 import { runReconciliation } from "@/app/actions/inventory";
 import { listVendors, purchasePlan } from "@/lib/purchasing/data";
 import { serviceClient } from "@/lib/supabase/service";
+import { byIds } from "@/lib/supabase/read-all";
 import { VendorDraft, type DraftLine } from "@/components/purchasing/orders";
 import { ActionForm } from "@/components/platform/action-form";
 import { PageHeader, Panel } from "@/components/ui/primitives";
@@ -24,9 +25,8 @@ export default async function Reorder({ searchParams }: { searchParams: Promise<
   const days = WINDOWS.includes(Number((await searchParams).days)) ? Number((await searchParams).days) : 30;
   const [plan, rec, vendors] = await Promise.all([purchasePlan(ctx.tenantId, days), lastReconciliation(ctx.tenantId), listVendors(ctx.tenantId)]);
   const ids = [...new Set(plan.map((p) => p.item_id))];
-  const units = ids.length
-    ? ((await serviceClient().from("item_units").select("id, item_id, name, factor_to_base, is_base, can_purchase, can_sell").in("item_id", ids)).data ?? []) as (Unit & { item_id: string })[]
-    : [];
+  const units = await byIds<Unit & { item_id: string }>(ids, (part, a, b) =>
+    serviceClient().from("item_units").select("id, item_id, name, factor_to_base, is_base, can_purchase, can_sell").in("item_id", part).order("id").range(a, b), "units");
   const pack = (item: string, base: number) => packText(base, units.filter((u) => u.item_id === item).map((u) => ({ ...u, factor_to_base: Number(u.factor_to_base) })));
   const active = vendors.filter((v) => v.is_active).map((v) => ({ id: v.id, name: v.name }));
   const total = plan.reduce((s, x) => s + x.est_cost, 0);

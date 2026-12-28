@@ -9,6 +9,7 @@ import type { StockMode } from "@/lib/auth/context";
 import type { PatientLite } from "@/lib/desk/data";
 import { Button } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
+import { searchMatcher } from "@/lib/inventory/search";
 import { normalizePhone, phoneProblem } from "@/lib/phone";
 
 const npr = (n: number) => `Rs. ${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -71,7 +72,8 @@ export function CounterSale({ storeId, items, services, canOverride, canSellRx, 
   const subInfo = (i: CounterItem | undefined) => (!i ? "" : i.opticalKind
     ? [i.category, i.company, i.opticalKind === "glasses" ? "Glasses" : i.opticalKind === "lens" ? "Lens" : "Accessory"].filter(Boolean).join(" · ")
     : [i.generic, i.strength].filter(Boolean).join(" "));
-  const matches = q.trim().length < 2 ? [] : items.filter((i) => `${i.name} ${i.generic ?? ""} ${i.category ?? ""} ${i.company ?? ""} ${i.variantLabel ?? ""} ${i.code} ${i.barcodes.map((b) => b.code).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8);
+  const hit = searchMatcher(q);
+  const matches = q.trim().length < 2 ? [] : items.filter((i) => hit(`${i.name} ${i.generic ?? ""} ${i.category ?? ""} ${i.company ?? ""} ${i.variantLabel ?? ""} ${i.lensIndex ?? ""} ${i.code} ${i.barcodes.map((b) => b.code).join(" ")}`, i.power)).slice(0, 8);
   // A scanned barcode (exact match, then Enter) adds one of that unit, or one more if the line is there.
   const scan = (code: string) => {
     const c = code.trim().toLowerCase();

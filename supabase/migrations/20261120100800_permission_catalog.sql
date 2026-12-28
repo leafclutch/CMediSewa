@@ -19,7 +19,7 @@ insert into module_catalog (key, business_types, requires, plan_feature, default
   ('inventory', array['clinic', 'clinic_pharmacy', 'pharmacy']::text[], null, null, array['clinic_pharmacy', 'pharmacy']::text[]),
   ('purchasing', array['clinic', 'clinic_pharmacy', 'pharmacy']::text[], array['inventory']::text[], null, array['clinic_pharmacy', 'pharmacy']::text[]),
   ('pharmacy_counter', array['clinic_pharmacy', 'pharmacy']::text[], array['inventory']::text[], null, array['clinic', 'clinic_pharmacy', 'pharmacy']::text[]),
-  ('lab', array['clinic', 'clinic_pharmacy']::text[], array['consultation']::text[], 'lab', null),
+  ('lab', array['clinic', 'clinic_pharmacy']::text[], null, null, array['clinic', 'clinic_pharmacy']::text[]),
   ('expenses_finance', array['clinic', 'clinic_pharmacy', 'pharmacy']::text[], null, null, array['clinic', 'clinic_pharmacy', 'pharmacy']::text[]),
   ('website', array['clinic', 'clinic_pharmacy', 'pharmacy']::text[], null, null, array['clinic', 'clinic_pharmacy', 'pharmacy']::text[]);
 
@@ -87,6 +87,7 @@ insert into permission_catalog (key, section, module_key, requires_profession, s
   ('view_audit_log', 'administration', null, null, false),
   ('view_lab', 'lab', 'lab', null, false),
   ('manage_lab_orders', 'lab', 'lab', null, false),
+  ('manage_lab_tests', 'lab', 'lab', null, false),
   ('enter_lab_results', 'lab', 'lab', array['lab_technician', 'doctor']::text[], false);
 
 create table role_templates (
@@ -100,7 +101,7 @@ insert into role_templates (key, name, home_route, seeded, permissions) values
   ('registrar', 'Registrar', '/employee/registrar', true, array['view_patients', 'manage_patients', 'view_appointments', 'manage_appointments', 'view_schedules', 'view_queue', 'manage_queue', 'view_billing', 'manage_billing', 'print_prescriptions']::text[]),
   ('doctor', 'Doctor', '/employee/opd', true, array['view_patients', 'view_schedules', 'manage_own_leave', 'view_queue', 'record_vitals', 'view_clinical', 'write_consultation', 'issue_prescriptions', 'print_prescriptions']::text[]),
   ('pharmacy', 'Pharmacy', '/employee/pharmacy', true, array['pharmacy_sell', 'dispense_prescription', 'sell_prescription_only', 'override_batch', 'view_billing', 'manage_billing', 'sale_returns', 'view_stock', 'receive_stock', 'transfer_stock', 'approve_transfers', 'manage_stock', 'dispose_stock', 'block_batches', 'manage_items', 'set_prices', 'manage_purchases', 'return_to_vendor', 'manage_vendors', 'pay_vendors', 'view_cost_prices', 'view_stock_reports']::text[]),
-  ('lab_technician', 'Lab technician', '/employee/lab', true, array['view_patients', 'view_queue', 'view_lab', 'enter_lab_results']::text[]),
+  ('lab_technician', 'Lab technician', '/employee/lab', true, array['view_patients', 'view_queue', 'view_lab', 'enter_lab_results', 'manage_lab_orders']::text[]),
   ('nurse', 'Nurse / health assistant', '/employee/registrar', false, array['view_patients', 'view_queue', 'manage_queue', 'record_vitals', 'view_clinical']::text[]),
   ('cashier', 'Cashier', '/employee/pharmacy', false, array['view_billing', 'manage_billing', 'pharmacy_sell']::text[]),
   ('accountant', 'Accountant', '/admin', false, array['view_billing', 'add_expenses', 'manage_expenses', 'view_finance', 'view_financial_reports', 'view_cost_prices', 'pay_vendors', 'all_stores']::text[]);

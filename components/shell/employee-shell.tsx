@@ -4,7 +4,7 @@ import { TenantBar, type TenantBarProps } from "./tenant-bar";
 import { PullToRefresh } from "@/components/pwa/pull-to-refresh";
 
 /**
- * Employee area: the role workspaces (Registrar, OPD, Pharmacy; Lab in Phase 3), filtered to
+ * Employee area: the role workspaces (Registrar, OPD, Pharmacy, Lab), filtered to
  * what the member may open. Desktop/tablet: a switcher under the top bar. Phone: bottom tabs.
  */
 export function EmployeeShell({

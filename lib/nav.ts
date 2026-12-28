@@ -71,15 +71,14 @@ export type Workspace = {
   module?: ModuleKey;
   /** Holding ANY of these keys shows the workspace (navigation = guards). */
   entry: string[];
-  phase3?: boolean;
 };
 
-/** The staff dashboards (D-56). Lab arrives in Phase 3. */
+/** The staff dashboards (D-56, D-167). */
 export const WORKSPACES: Workspace[] = [
   { key: "registrar", href: "/employee/registrar", label: "Registrar", icon: "ClipboardList", module: "appointments", entry: ["manage_queue", "manage_patients", "manage_appointments"] },
   { key: "opd", href: "/employee/opd", label: "OPD", icon: "Stethoscope", module: "consultation", entry: ["write_consultation", "record_vitals"] },
   { key: "pharmacy", href: "/employee/pharmacy", label: "Pharmacy", icon: "Pill", module: "pharmacy_counter", entry: ["pharmacy_sell", "dispense_prescription", "view_stock"] },
-  { key: "lab", href: "/employee/lab", label: "Lab", icon: "FlaskConical", module: "lab", entry: ["view_lab"], phase3: true },
+  { key: "lab", href: "/employee/lab", label: "Lab", icon: "FlaskConical", module: "lab", entry: ["view_lab", "manage_lab_orders", "manage_lab_tests"] },
 ];
 
 export const SUPERADMIN_NAV: NavItem[] = [
@@ -114,7 +113,7 @@ export function adminNavFor(stockMode: StockMode = "pharmacy"): NavGroup[] {
 /** The workspaces a member may open, given their effective permissions and modules. */
 export function allowedWorkspaces(permissions: Iterable<string>, modules: Iterable<string>, stockMode: StockMode = "pharmacy"): Workspace[] {
   const p = new Set(permissions), m = new Set(modules);
-  return WORKSPACES.filter((w) => !w.phase3 && (!w.module || m.has(w.module)) && w.entry.some((k) => p.has(k)))
+  return WORKSPACES.filter((w) => (!w.module || m.has(w.module)) && w.entry.some((k) => p.has(k)))
     .map((w) => {
       if (w.key !== "pharmacy" || stockMode === "pharmacy") return w;
       return stockMode === "optical"

@@ -11,10 +11,9 @@ test("MODULE_KEYS equals the tenant_modules CHECK list in SQL", () => {
   assert.deepEqual(sqlKeys, [...MODULE_KEYS].sort());
 });
 
-test("launch tenant (clinic_pharmacy) gets every MVP module, lab stays off", () => {
+test("launch tenant (clinic_pharmacy) gets every module, the lab included", () => {
   const eff = effectiveModules({ businessType: "clinic_pharmacy", planFeatures: [], toggles: {} });
-  assert.deepEqual([...eff].sort(), ["appointments", "consultation", "expenses_finance", "inventory", "pharmacy_counter", "purchasing", "website"]);
-  assert.equal(whyDisabled("lab", { businessType: "clinic_pharmacy", planFeatures: [], toggles: {} }), 'needs a plan with "lab"');
+  assert.deepEqual([...eff].sort(), ["appointments", "consultation", "expenses_finance", "inventory", "lab", "pharmacy_counter", "purchasing", "website"]);
 });
 
 test("switching off a dependency switches off its dependents", () => {
@@ -33,8 +32,8 @@ test("business type gates modules", () => {
   assert.ok(!clinicOnly.has("pharmacy_counter") && !clinicOnly.has("inventory"));
 });
 
-test("lab needs the plan feature, the toggle and consultation", () => {
-  const on = { businessType: "clinic_pharmacy" as const, planFeatures: ["lab"], toggles: { lab: true } };
-  assert.ok(effectiveModules(on).has("lab"));
-  assert.ok(!effectiveModules({ ...on, toggles: { lab: true, appointments: false } }).has("lab"));
+test("the lab works without OPD, and can be switched off", () => {
+  const input = { businessType: "clinic" as const, planFeatures: [], toggles: { appointments: false } };
+  assert.ok(effectiveModules(input).has("lab"));
+  assert.equal(whyDisabled("lab", { ...input, toggles: { lab: false } }), "switched off");
 });

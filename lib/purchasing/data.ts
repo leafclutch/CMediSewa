@@ -1,5 +1,6 @@
 import "server-only";
 import { serviceClient } from "@/lib/supabase/service";
+import { allPages, byIds } from "@/lib/supabase/read-all";
 
 // Read side of purchasing (B6a). The payable comes from the journal (vendor_balances), never
 // from a stored column; per-bill outstanding comes from purchase_outstanding().
@@ -120,8 +121,8 @@ export type ReturnableLot = { batch_id: string; item: string; batch_no: string; 
 /** Lots in a store bought from this vendor (optionally only those on one bill), with stock on hand. */
 export async function returnableLots(tenantId: string, vendorId: string, storeId: string, invoiceId?: string | null): Promise<ReturnableLot[]> {
   const db = serviceClient();
-  const lq = db.from("item_batches").select("id, item_id, batch_no, expiry_date, status, unit_cost_base, purchase_invoice_line_id").eq("tenant_id", tenantId).eq("vendor_id", vendorId);
-  const lots = rows<{ id: string; item_id: string; batch_no: string; expiry_date: string | null; status: string; unit_cost_base: number; purchase_invoice_line_id: string | null }>(await lq, "lots");
+  const lots = await allPages<{ id: string; item_id: string; batch_no: string; expiry_date: string | null; status: string; unit_cost_base: number; purchase_invoice_line_id: string | null }>((a, b) => db.from("item_batches")
+    .select("id, item_id, batch_no, expiry_date, status, unit_cost_base, purchase_invoice_line_id").eq("tenant_id", tenantId).eq("vendor_id", vendorId).order("id").range(a, b), "lots");
   if (!lots.length) return [];
   let keep = lots;
   if (invoiceId) {
@@ -131,14 +132,15 @@ export async function returnableLots(tenantId: string, vendorId: string, storeId
     keep = lots.filter((l) => set.has(l.id));
   }
   const [bal, it, un] = await Promise.all([
-    db.from("stock_balances").select("batch_id, qty_on_hand").eq("tenant_id", tenantId).eq("store_id", storeId).in("batch_id", keep.map((l) => l.id)),
-    db.from("inventory_items").select("id, name").in("id", [...new Set(keep.map((l) => l.item_id))]),
-    db.from("item_units").select("item_id, name").eq("is_base", true).in("item_id", [...new Set(keep.map((l) => l.item_id))]),
+    byIds<{ batch_id: string; qty_on_hand: number }>(keep.map((l) => l.id), (part, a, b) => db.from("stock_balances").select("batch_id, qty_on_hand").eq("tenant_id", tenantId).eq("store_id", storeId).in("batch_id", part).order("batch_id").range(a, b), "balances"),
+    byIds<{ id: string; name: string }>(keep.map((l) => l.item_id), (part, a, b) => db.from("inventory_items").select("id, name").in("id", part).order("id").range(a, b), "items"),
+    byIds<{ item_id: string; name: string }>(keep.map((l) => l.item_id), (part, a, b) => db.from("item_units").select("item_id, name").eq("is_base", true).in("item_id", part).order("item_id").range(a, b), "units"),
   ]);
-  const q = (id: string) => Number(((bal.data ?? []) as { batch_id: string; qty_on_hand: number }[]).find((b) => b.batch_id === id)?.qty_on_hand ?? 0);
+  const qty = new Map(bal.map((b) => [b.batch_id, Number(b.qty_on_hand)])), nameOf = new Map(it.map((x) => [x.id, x.name])), unitOf = new Map(un.map((x) => [x.item_id, x.name]));
+  const q = (id: string) => qty.get(id) ?? 0;
   return keep.filter((l) => q(l.id) > 0).map((l) => ({
-    batch_id: l.id, item: ((it.data ?? []) as { id: string; name: string }[]).find((x) => x.id === l.item_id)?.name ?? "", batch_no: l.batch_no, expiry_date: l.expiry_date,
-    status: l.status, qty: q(l.id), unit: ((un.data ?? []) as { item_id: string; name: string }[]).find((x) => x.item_id === l.item_id)?.name ?? "", cost: Number(l.unit_cost_base),
+    batch_id: l.id, item: nameOf.get(l.item_id) ?? "", batch_no: l.batch_no, expiry_date: l.expiry_date,
+    status: l.status, qty: q(l.id), unit: unitOf.get(l.item_id) ?? "", cost: Number(l.unit_cost_base),
     on_bill: l.purchase_invoice_line_id,
   })).sort((a, b) => a.item.localeCompare(b.item) || (a.expiry_date ?? "9").localeCompare(b.expiry_date ?? "9"));
 }

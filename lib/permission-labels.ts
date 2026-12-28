@@ -10,6 +10,8 @@ const LABELS: Partial<Record<Permission, string>> = {
   break_glass: "Emergency access to any patient's record", pharmacy_sell: "Sell at the pharmacy counter",
   dispense_prescription: "Dispense prescriptions", override_batch: "Choose a different batch than suggested",
   other_sales: "Other sales: bill typed-in items such as lab tests",
+  view_lab: "See the lab's bills and day list", manage_lab_orders: "Bill lab tests, add referrals and collect lab dues",
+  manage_lab_tests: "Lab tests and rates", enter_lab_results: "Enter lab results (coming later)",
   all_stores: "Work in every store", manage_catalogue: "Departments, services and doctors", manage_website: "Edit the clinic website",
   manage_staff: "Staff, roles and devices", manage_settings: "Clinic settings", view_audit_log: "See the audit log",
   view_cost_prices: "See cost prices", allow_credit: "Allow sales on credit", void_invoices: "Void bills",
@@ -17,7 +19,7 @@ const LABELS: Partial<Record<Permission, string>> = {
 const SECTION_TITLES: Record<string, string> = {
   front_desk: "Front desk", schedules: "Schedules", clinical: "Clinical (verified professionals only)", pharmacy: "Pharmacy",
   inventory: "Stock", items: "Medicines and prices", purchasing: "Purchasing", billing: "Billing", finance: "Expenses and finance",
-  reports: "Reports", website: "Website", administration: "Administration", lab: "Lab (Phase 3)",
+  reports: "Reports", website: "Website", administration: "Administration", lab: "Lab",
 };
 export function permissionLabel(k: Permission): string {
   const l = LABELS[k] ?? k.replaceAll("_", " ");

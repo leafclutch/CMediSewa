@@ -173,15 +173,17 @@ export async function findPatient(q: string): Promise<PatientLite[]> {
 const after = (id: string) => { revalidatePath("/employee/pharmacy"); revalidatePath(`/employee/pharmacy/bills/${id}`); revalidatePath("/admin/billing"); revalidatePath(`/admin/billing/${id}`); };
 
 /** Void a whole bill: today only, nothing returned yet, password confirmed in the last 5 minutes. */
-export async function voidBill(input: { id: string; reason: string }): Promise<{ ok: true } | Fail> {
-  const ctx = await requireTenant({ operation: "money.correct", permission: "void_invoices", next: `/employee/pharmacy/bills/${input.id}` });
+export async function voidBill(input: { id: string; reason: string; from?: string }): Promise<{ ok: true } | Fail> {
+  // After confirming the password, back to the page the bill was open on (pharmacy, lab or Admin).
+  const next = /^\/(employee\/(pharmacy|lab)\/bills|admin\/billing)\/[0-9a-f-]{36}$/.test(input.from ?? "") ? input.from! : `/employee/pharmacy/bills/${input.id}`;
+  const ctx = await requireTenant({ operation: "money.correct", permission: "void_invoices", next });
   if (!UUID.test(input.id ?? "")) return { ok: false, error: "That bill wasn't found." };
   const { error } = await serviceClient().rpc("void_invoice", {
     p_tenant: ctx.tenantId, p_idempotency_key: crypto.randomUUID(), p_invoice: input.id, p_reason: String(input.reason ?? "").slice(0, 300),
     p_by: ctx.memberId, p_session_level: ctx.level, p_reauth_at: ctx.reauthAt?.toISOString() ?? null, p_device: ctx.deviceId,
   });
   if (error) return { ok: false, error: friendly(error) };
-  after(input.id);
+  after(input.id); revalidatePath("/employee/lab"); revalidatePath(`/employee/lab/bills/${input.id}`);
   return { ok: true };
 }
 

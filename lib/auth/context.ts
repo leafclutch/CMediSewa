@@ -9,7 +9,6 @@ import {
   OPERATION_ASSURANCE, RECENT_REAUTH_MS, meetsLevel,
   type AssuranceLevel, type Operation, type Permission,
 } from "@/lib/permissions";
-import type { ModuleKey } from "@/lib/modules";
 
 export type StockMode = "pharmacy" | "optical" | "both";
 
@@ -85,9 +84,6 @@ export const getTenantContext = cache(async (): Promise<TenantContext | null> =>
 
 export function can(ctx: TenantContext, key: Permission): boolean {
   return ctx.permissions.has(key);
-}
-export function hasModule(ctx: TenantContext, key: ModuleKey): boolean {
-  return ctx.modules.has(key);
 }
 
 /** Where a signed-out staff member belongs: their own clinic's sign-in link if we know it. */

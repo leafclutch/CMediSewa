@@ -2,11 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireTenant } from "@/lib/auth/context";
 import { counterServices, counterStock, counterStores, dispensingQueue, heldRxItems, holdForCollection, listHolds, stockStores, todaysBills } from "@/lib/pharmacy/data";
-import { getOpenCount, listItems, packText, stockInStore } from "@/lib/inventory/data";
+import { getOpenCount, itemPower, itemText, listItems, packText, stockInStore } from "@/lib/inventory/data";
 import { CountSheet, StartCount } from "@/components/inventory/count-sheet";
 import { getAlerts } from "@/lib/inventory/data";
 import { ageText, type PatientLite } from "@/lib/desk/data";
 import { serviceClient } from "@/lib/supabase/service";
+import { searchMatcher } from "@/lib/inventory/search";
 import { CounterSale, type HoldStart, type RxPrefill } from "@/components/pharmacy/counter";
 import { ReleaseHold } from "@/components/pharmacy/holds";
 import { OtherSale } from "@/components/pharmacy/other-sale";
@@ -88,11 +89,13 @@ export default async function PharmacyDesk({ searchParams }: { searchParams: Pro
     } else {
       const [lots, items, open] = await Promise.all([stockInStore(ctx.tenantId, here.id), listItems(ctx.tenantId), getOpenCount(ctx.tenantId, here.id)]);
       const term = String(sp.q ?? "").trim().toLowerCase().slice(0, 60);
-      const rows = lots.map((l) => ({ l, it: items.find((i) => i.id === l.item_id) }))
-        .filter(({ it }) => !term || `${it?.name ?? ""} ${it?.generic ?? ""} ${it?.category ?? ""} ${it?.manufacturer ?? ""} ${it?.optical?.variant_label ?? ""} ${it?.item_code ?? ""}`.toLowerCase().includes(term))
+      const hit = searchMatcher(term);
+      const itemOf = new Map(items.map((i) => [i.id, i]));
+      const rows = lots.map((l) => ({ l, it: itemOf.get(l.item_id) }))
+        .filter(({ it }) => !term || (it && hit(itemText(it), itemPower(it))))
         .sort((a, b) => (a.it?.category ?? "zzz").localeCompare(b.it?.category ?? "zzz") || (a.it?.name ?? "").localeCompare(b.it?.name ?? "") || (a.l.expiry_date ?? "9").localeCompare(b.l.expiry_date ?? "9"));
       const exp = (d: string | null) => (d ? new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`)) : "none");
-      const sheet = lots.map((l) => { const it = items.find((i) => i.id === l.item_id); return { batch_id: l.batch_id, item: it?.name ?? "", batch_no: l.batch_no, expiry: exp(l.expiry_date), unit: it?.units.find((u) => u.is_base)?.name ?? "", system: l.qty_on_hand }; })
+      const sheet = lots.map((l) => { const it = itemOf.get(l.item_id); return { batch_id: l.batch_id, item: it?.name ?? "", batch_no: l.batch_no, expiry: exp(l.expiry_date), unit: it?.units.find((u) => u.is_base)?.name ?? "", system: l.qty_on_hand }; })
         .sort((a, b) => a.item.localeCompare(b.item));
       const opticalStockView = here.kind === "optical" || (mode === "optical" && here.kind !== "pharmacy");
       const opticalHasExp = opticalStockView && rows.some(({ l }) => l.expiry_date !== null || (l.batch_no && l.batch_no !== "NA"));

@@ -129,15 +129,19 @@ test("expiry suspends only lapsed active tenants; a new paid period re-activates
   });
 });
 
-test("plan features switch on plan-gated modules (lab)", async () => {
+test("a plan-gated module needs the plan feature; the lab needs none (D-167) and can be switched off", async () => {
   await withTx(async (c) => {
     const pa = await platformAdmin(c);
     const t = await makeTenant(c);
-    await c.query(`insert into tenant_modules (tenant_id, module_key, enabled) values ($1, 'lab', true)`, [t]);
     const mods = async () => (await c.query(`select effective_modules($1) m`, [t])).rows[0].m;
-    assert.ok(!(await mods()).includes("lab"), "no plan feature, no lab");
-    await c.query(`select add_subscription_period($1, $2, current_date, current_date + 30, 'trial', 0, null, $3)`, [t, await plan(c, ["lab"]), pa]);
-    assert.ok((await mods()).includes("lab"), "plan with lab + toggle on → lab");
+    assert.ok((await mods()).includes("lab"), "no plan needed");
+    await c.query(`insert into tenant_modules (tenant_id, module_key, enabled) values ($1, 'lab', false)`, [t]);
+    assert.ok(!(await mods()).includes("lab"), "switched off");
+    // The gate itself still works, for the next module sold by plan (rolled back with the test).
+    await c.query(`update module_catalog set plan_feature = 'sms' where key = 'website'`);
+    assert.ok(!(await mods()).includes("website"), "no plan feature, no module");
+    await c.query(`select add_subscription_period($1, $2, current_date, current_date + 30, 'trial', 0, null, $3)`, [t, await plan(c, ["sms"]), pa]);
+    assert.ok((await mods()).includes("website"), "plan with the feature");
   });
 });
 

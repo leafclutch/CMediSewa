@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const shift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const npr = (n: number) => `Rs. ${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-const SOURCE: Record<string, string> = { visit: "OPD", counter: "Pharmacy", dispensing: "Pharmacy" };
+const SOURCE: Record<string, string> = { visit: "OPD", counter: "Pharmacy", dispensing: "Pharmacy", lab: "Lab" };
 const COLS: Col[] = [
   { key: "invoice_no", label: "Bill", kind: "text", link: (r) => `/admin/billing/${r.invoice_id}` }, { key: "issued_at", label: "Time", kind: "time" },
   { key: "source_label", label: "From", kind: "text" }, { key: "customer", label: "Customer", kind: "text" }, { key: "total", label: "Total", kind: "money" },
@@ -23,7 +23,7 @@ const COLS: Col[] = [
   { key: "status", label: "Status", kind: "text" }, { key: "issued_by", label: "By", kind: "text" },
 ];
 
-// Billing (U3): every bill of a period from the front desk and the pharmacy, and who owes what.
+// Billing (U3): every bill of a period from the front desk, the pharmacy and the lab, and who owes what.
 // Each bill opens the printable view with its corrections (collect, return, void today).
 export default async function Billing({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; from_src?: string }> }) {
   const ctx = await requireTenant({ operation: "admin.area", permission: "view_billing", allowPendingTenant: true, next: "/admin/billing" });
@@ -31,9 +31,9 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
   const today = todayIn();
   const to = sp.to && DATE.test(sp.to) && sp.to <= today ? sp.to : today;
   const from = sp.from && DATE.test(sp.from) && sp.from <= to && shift(sp.from, 400) >= to ? sp.from : to;
-  const src = sp.from_src === "visit" || sp.from_src === "counter" ? sp.from_src : "";
+  const src = sp.from_src === "visit" || sp.from_src === "counter" || sp.from_src === "lab" ? sp.from_src : "";
   const [all, dues] = await Promise.all([runReport(ctx.tenantId, "sales", { from, to, days: 0, store: null }), patientsWithDues(ctx.tenantId)]);
-  const rows: Row[] = all.filter((r) => !src || (src === "visit" ? r.source === "visit" : r.source !== "visit")).map((r) => ({ ...r, source_label: SOURCE[String(r.source)] ?? String(r.source) }));
+  const rows: Row[] = all.filter((r) => !src || (src === "counter" ? r.source === "counter" || r.source === "dispensing" : r.source === src)).map((r) => ({ ...r, source_label: SOURCE[String(r.source)] ?? String(r.source) }));
   const live = rows.filter((r) => r.status === "issued");
   const q = (f: string, t: string, s = src) => `/admin/billing?from=${f}&to=${t}${s ? `&from_src=${s}` : ""}`;
   const canCollect = can(ctx, "manage_billing") || can(ctx, "pharmacy_sell");
@@ -47,7 +47,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
         <form action="/admin/billing" className="flex flex-wrap items-end gap-2">
           <label><span className="block text-xs text-ink-faint">From</span><input type="date" name="from" defaultValue={from} max={today} className="rounded-control border border-line-strong px-2 py-1.5" /></label>
           <label><span className="block text-xs text-ink-faint">To</span><input type="date" name="to" defaultValue={to} max={today} className="rounded-control border border-line-strong px-2 py-1.5" /></label>
-          <label><span className="block text-xs text-ink-faint">Bills from</span><select name="from_src" defaultValue={src} className="rounded-control border border-line-strong px-2 py-1.5"><option value="">OPD and pharmacy</option><option value="visit">OPD only</option><option value="counter">Pharmacy only</option></select></label>
+          <label><span className="block text-xs text-ink-faint">Bills from</span><select name="from_src" defaultValue={src} className="rounded-control border border-line-strong px-2 py-1.5"><option value="">All</option><option value="visit">OPD only</option><option value="counter">Pharmacy only</option><option value="lab">Lab only</option></select></label>
           <button className="rounded-control border border-line-strong px-3 py-1.5">Show</button>
         </form>
       </div>

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireTenant } from "@/lib/auth/context";
 import { serviceClient } from "@/lib/supabase/service";
+import { inRange, parsePower, powerLabel, rangeText, type Power, type PowerField } from "@/lib/inventory/lens-power";
 import { listItems, listOpticalProducts, type ItemRow, type OpticalProductRow } from "@/lib/inventory/data";
 
 // Inventory actions (B5a). Item edits need the Admin area + manage_items; stock postings need
@@ -21,6 +22,8 @@ const ERRORS: [RegExp, string][] = [
   [/TYPE_LOCKED/, "This item already has stock, so its type can't change."],
   [/BARCODE_TAKEN/, "That barcode is already used by another item."],
   [/SKU_TAKEN/, "That SKU is already used."],
+  [/DUPLICATE_POWER/, "The same power is in the list twice. Remove one of them."],
+  [/TOO_MANY_VARIANTS/, "A product can hold 600 variants at most. Nothing was saved."],
   [/DUPLICATE_VARIANT/, "Two variants have the same name (frame or power). Make each variant unique."],
   [/VARIANTS_REQUIRED/, "Add at least one variant (frame or power)."],
   [/VARIANT_LABEL_REQUIRED/, "Every variant needs a label (e.g. Black 52mm or -1.50)."],
@@ -102,15 +105,16 @@ export async function findItems(q: string, scope: "all" | "pharmacy" | "optical"
 }
 
 export type OpticalVariantInput = {
-  item_id?: string | null; variant_label: string; reorder_level?: string | number | null; min_stock_level?: string | number | null;
+  item_id?: string | null; /** Frames and accessories; a lens is named by its power. */ variant_label?: string; reorder_level?: string | number | null; min_stock_level?: string | number | null;
   sku?: string | null; barcode?: string | null; is_active?: boolean;
   frame_color?: string | null; frame_size?: string | null; frame_material?: string | null; frame_rim?: string | null;
-  power_sph?: string | number | null; power_cyl?: string | number | null; lens_index?: string | null; lens_coating?: string | null;
+  power_sph?: string | number | null; power_cyl?: string | number | null; power_add?: string | number | null; thickness_mm?: string | number | null; lens_index?: string | null; lens_coating?: string | null;
 };
 export type OpticalProductInput = {
   product_kind: "glasses" | "lens" | "accessory";
   category?: string; company?: string; name: string; unit_name?: string;
   track_expiry?: boolean; tax_category?: string; notes?: string; is_active?: boolean;
+  lens_design?: string; lens_index?: string; diameter_mm?: string | number; lens_coating?: string; model_code?: string;
   variants: OpticalVariantInput[];
 };
 
@@ -121,13 +125,28 @@ export async function saveOpticalProduct(id: string | null, input: OpticalProduc
   const name = String(input.name ?? "").trim();
   if (name.length < 2) return { ok: false, error: "Enter the product / model name (at least 2 characters)." };
   if (name.length > 100) return { ok: false, error: "Product name is too long (100 characters at most)." };
-  const rawVariants = (input.variants ?? []).slice(0, 120);
+  const isLens = input.product_kind === "lens";
+  const rawVariants = input.variants ?? [];
+  if (rawVariants.length > 600) return { ok: false, error: `That is ${rawVariants.length} variants. A product can hold 600 at most, so nothing was saved.` };
+  const diameter = String(input.diameter_mm ?? "").trim().replace(/\s*mm$/i, "");
+  if (isLens && diameter && !(Number(diameter) >= 5 && Number(diameter) <= 100)) return { ok: false, error: "Diameter must be 5 to 100 mm, e.g. 72." };
   if (!rawVariants.length) return { ok: false, error: "Add at least one variant (frame or power)." };
   const seen = new Set<string>();
   const variants = [];
   for (let i = 0; i < rawVariants.length; i++) {
     const v = rawVariants[i]!;
-    const label = String(v.variant_label ?? "").trim();
+    let power: Power | null = null;
+    if (isLens) {
+      const read = (field: PowerField, value: unknown): number | null => { const n = parsePower(String(value ?? "")); return n !== null && inRange(field, n) ? n : null; };
+      const blank = (value: unknown) => !String(value ?? "").trim();
+      const bad = (field: PowerField): Fail => ({ ok: false, error: `Power ${i + 1}: ${field.toUpperCase()} must be ${rangeText(field)} in 0.25 steps.` });
+      const s = read("sph", v.power_sph), cy = blank(v.power_cyl) ? 0 : read("cyl", v.power_cyl), ad = blank(v.power_add) ? null : read("add", v.power_add);
+      if (s === null) return bad("sph");
+      if (cy === null) return bad("cyl");
+      if (ad === null && !blank(v.power_add)) return bad("add");
+      power = { sph: s, cyl: cy, add: ad };
+    }
+    const label = power ? powerLabel(power) : String(v.variant_label ?? "").trim();
     if (!label) return { ok: false, error: `Variant ${i + 1}: enter a frame or power label.` };
     if (label.length > 80) return { ok: false, error: `Variant "${label}": too long (80 characters at most).` };
     if (seen.has(label.toLowerCase())) return { ok: false, error: `Duplicate variant "${label}". Each variant must be unique.` };
@@ -143,10 +162,8 @@ export async function saveOpticalProduct(id: string | null, input: OpticalProduc
     if (!ro.ok) return ro;
     const minL = parseNum(v.min_stock_level, "minimum stock", 0, 1_000_000);
     if (!minL.ok) return minL;
-    const sph = parseNum(v.power_sph, "SPH power", -30, 30);
-    if (!sph.ok) return sph;
-    const cyl = parseNum(v.power_cyl, "CYL power", -15, 15);
-    if (!cyl.ok) return cyl;
+    const thick = parseNum(v.thickness_mm, "thickness", 0.01, 30);
+    if (!thick.ok) return thick;
     variants.push({
       item_id: v.item_id && UUID.test(v.item_id) ? v.item_id : null,
       variant_label: label,
@@ -159,8 +176,10 @@ export async function saveOpticalProduct(id: string | null, input: OpticalProduc
       frame_size: String(v.frame_size ?? "").trim().slice(0, 40),
       frame_material: String(v.frame_material ?? "").trim().slice(0, 40),
       frame_rim: ["full_rim", "half_rim", "rimless", "other"].includes(String(v.frame_rim ?? "")) ? String(v.frame_rim) : "",
-      power_sph: sph.v,
-      power_cyl: cyl.v,
+      power_sph: power ? String(power.sph) : "",
+      power_cyl: power ? String(power.cyl) : "",
+      power_add: power?.add ? String(power.add) : "",
+      thickness_mm: thick.v,
       lens_index: String(v.lens_index ?? "").trim().slice(0, 20),
       lens_coating: String(v.lens_coating ?? "").trim().slice(0, 60),
     });
@@ -170,11 +189,16 @@ export async function saveOpticalProduct(id: string | null, input: OpticalProduc
     category: String(input.category ?? "").trim().slice(0, 60),
     company: String(input.company ?? "").trim().slice(0, 80),
     name,
-    unit_name: String(input.unit_name ?? "").trim().slice(0, 20) || (input.product_kind === "lens" ? "pair" : "pcs"),
+    unit_name: String(input.unit_name ?? "").trim().slice(0, 20) || "pcs",
     track_expiry: Boolean(input.track_expiry),
     tax_category: input.tax_category === "vat13" ? "vat13" : "exempt",
     notes: String(input.notes ?? "").trim().slice(0, 1000),
     is_active: input.is_active !== false,
+    lens_design: ["single_vision", "bifocal", "progressive"].includes(String(input.lens_design)) ? input.lens_design : "",
+    lens_index: String(input.lens_index ?? "").trim().slice(0, 20),
+    diameter_mm: isLens ? diameter : "",
+    lens_coating: String(input.lens_coating ?? "").trim().slice(0, 60),
+    model_code: String(input.model_code ?? "").trim().slice(0, 40),
     variants,
   };
   const { data, error } = await serviceClient().rpc("save_optical_product", {
@@ -200,7 +224,8 @@ export async function postOpeningStock(input: { idempotencyKey: string; storeId:
   Promise<{ ok: true; message: string } | Fail> {
   const ctx = await requireTenant({ operation: "stock.post", permission: "manage_stock", allowPendingTenant: true, next: "/admin/stock" });
   if (!UUID.test(input.idempotencyKey) || !UUID.test(input.storeId)) return { ok: false, error: "Refresh the page and try again." };
-  const lines = (input.lines ?? []).slice(0, 200);
+  const lines = input.lines ?? [];
+  if (lines.length > 600) return { ok: false, error: `That is ${lines.length} lines. Post at most 600 at a time, so no line is lost.` };
   const { error } = await serviceClient().rpc("post_opening_stock", {
     p_tenant: ctx.tenantId, p_idempotency_key: input.idempotencyKey, p_store: input.storeId, p_lines: lines, p_note: String(input.note ?? "").slice(0, 300),
     p_by: ctx.memberId, p_session_level: ctx.level, p_device: ctx.deviceId,

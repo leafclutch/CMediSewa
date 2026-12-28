@@ -201,3 +201,62 @@ test("0071 optical stores: optical -> Optic Store, both -> Pharmacy + Optic Stor
     ]);
   });
 });
+
+// 0074 (D-166): lenses in the packet's format.
+const packet = (variants, extra = {}) => ({
+  product_kind: "lens", category: "Single Vision Lens", company: "Hoya", name: "Stellify 155S", model_code: "SL155SV-H",
+  lens_design: "single_vision", lens_index: "1.55", diameter_mm: "72", lens_coating: "Anti-reflection", variants, ...extra,
+});
+const saveLens = (c, x, d, id = null) => c.query(`select save_optical_product($1, $2, $3::jsonb, $4) id`, [x.t, id, JSON.stringify(d), x.admin]).then((r) => r.rows[0].id);
+
+test("lens packet: product values once, SPH / CYL / thickness per power, counted in pcs, blank CYL is 0", async () => {
+  await withTx(async (c) => {
+    const x = await shop(c);
+    await c.query(`set role service_role`);
+    const id = await saveLens(c, x, packet([
+      { variant_label: "-0.25 / 0.00", power_sph: "-0.25", power_cyl: "", thickness_mm: "1.90" },
+      { variant_label: "-1.00 / -1.50", power_sph: "-1", power_cyl: "-1.5", thickness_mm: "1.60" },
+    ]));
+    const { rows: [p] } = await c.query(`select lens_design, lens_index, diameter_mm::float d, lens_coating, model_code, default_unit_name u from optical_products where id = $1`, [id]);
+    assert.deepEqual(p, { lens_design: "single_vision", lens_index: "1.55", d: 72, lens_coating: "Anti-reflection", model_code: "SL155SV-H", u: "pcs" });
+    const { rows: v } = await c.query(`select power_sph::float s, power_cyl::float c, thickness_mm::float t from optical_variant_details where product_id = $1 order by sort_order`, [id]);
+    assert.deepEqual(v, [{ s: -0.25, c: 0, t: 1.9 }, { s: -1, c: -1.5, t: 1.6 }]);
+  });
+});
+
+test("lens packet: the same power can't be entered twice under two names; ADD makes it different", async () => {
+  await withTx(async (c) => {
+    const x = await shop(c);
+    await c.query(`set role service_role`);
+    const save = `select save_optical_product($1, null, $2::jsonb, $3)`;
+    const args = (variants) => [x.t, JSON.stringify(packet(variants)), x.admin];
+    await expectError(c, save, args([{ variant_label: "Plano", power_sph: "0" }, { variant_label: "0.00 / 0.00", power_sph: "0.00", power_cyl: "0" }]), /DUPLICATE_POWER/);
+    await expectError(c, save, args([{ variant_label: "a", power_sph: "-1", power_add: "9" }]), /check/i);
+    await saveLens(c, x, packet([
+      { variant_label: "0.00 / 0.00 Add +1.00", power_sph: "0", power_add: "1" }, { variant_label: "0.00 / 0.00 Add +2.00", power_sph: "0", power_add: "2" },
+    ], { lens_design: "progressive" }));
+  });
+});
+
+test("lens packet: 600 powers save and stock inside the 8 s limit, 601 are refused", async () => {
+  await withTx(async (c) => {
+    const x = await shop(c);
+    await c.query(`set role service_role`);
+    const many = (n) => Array.from({ length: n }, (_, i) => ({ variant_label: `p${i}`, power_sph: String(-(i % 60) * 0.25), power_cyl: String(-Math.floor(i / 60) * 0.25) }));
+    await expectError(c, `select save_optical_product($1, null, $2::jsonb, $3)`, [x.t, JSON.stringify(packet(many(601))), x.admin], /TOO_MANY_VARIANTS/);
+    await c.query(`set local statement_timeout = '8s'`);
+    let t0 = Date.now();
+    const id = await saveLens(c, x, packet(many(600)));
+    const saveMs = Date.now() - t0;
+    t0 = Date.now();
+    const { rows: again } = await c.query(`select item_id, variant_label, power_sph, power_cyl from optical_variant_details where product_id = $1 order by sort_order`, [id]);
+    await saveLens(c, x, packet(again), id);
+    const editMs = Date.now() - t0;
+    const { rows: u } = await c.query(`select ov.item_id, u.id unit_id from optical_variant_details ov join item_units u on u.item_id = ov.item_id where ov.product_id = $1`, [id]);
+    t0 = Date.now();
+    await c.query(`select post_opening_stock($1, $2, $3, $4::jsonb, null, $5, 'A2', null)`, [x.t, uuid(), x.store, JSON.stringify(u.map((l) => ({ ...l, qty: 2, unit_cost: 300, mrp: 500 }))), x.admin]);
+    console.log(`600 powers: save ${saveMs} ms, edit ${editMs} ms, opening stock ${Date.now() - t0} ms`);
+    const { rows: [{ q }] } = await c.query(`select sum(qty_on_hand)::int q from stock_balances where tenant_id = $1`, [x.t]);
+    assert.equal(q, 1200);
+  });
+});

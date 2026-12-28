@@ -16,8 +16,9 @@ export default async function Counts({ searchParams }: { searchParams: Promise<{
   const store = stores.find((s) => s.id === want) ?? stores.find((s) => s.kind === "pharmacy") ?? stores[0];
   if (!store) return <PageHeader title="Stock count" />;
   const [open, lots, items] = await Promise.all([getOpenCount(ctx.tenantId, store.id), stockInStore(ctx.tenantId, store.id), listItems(ctx.tenantId)]);
+  const itemOf = new Map(items.map((i) => [i.id, i]));
   const sheet = lots.map((l) => {
-    const it = items.find((i) => i.id === l.item_id);
+    const it = itemOf.get(l.item_id);
     return { batch_id: l.batch_id, item: it?.name ?? "", batch_no: l.batch_no, expiry: exp(l.expiry_date), unit: it?.units.find((u) => u.is_base)?.name ?? "", system: l.qty_on_hand };
   }).sort((a, b) => a.item.localeCompare(b.item));
   return (

@@ -46,7 +46,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
   inventory:        { key: "inventory",        label: "Medicine inventory & stores",   businessTypes: ALL,           requires: [],                         defaultOn: (bt) => bt !== "clinic" },
   purchasing:       { key: "purchasing",       label: "Vendors & purchases",           businessTypes: ALL,           requires: ["inventory"],              defaultOn: (bt) => bt !== "clinic" },
   pharmacy_counter: { key: "pharmacy_counter", label: "Pharmacy dispensing & sales",   businessTypes: WITH_PHARMACY, requires: ["inventory"],              defaultOn: () => true },
-  lab:              { key: "lab",              label: "Laboratory (Phase 3)",          businessTypes: WITH_CLINIC,   planFeature: "lab", requires: ["consultation"], defaultOn: () => false },
+  lab:              { key: "lab",              label: "Laboratory",                    businessTypes: WITH_CLINIC,   requires: [],                         defaultOn: (bt) => bt !== "pharmacy" },
   expenses_finance: { key: "expenses_finance", label: "Expenses & finance",            businessTypes: ALL,           requires: [],                         defaultOn: () => true },
   website:          { key: "website",          label: "Public website",                businessTypes: ALL,           requires: [],                         defaultOn: () => true },
 };
