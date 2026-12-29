@@ -232,6 +232,10 @@ Enter what is on the shelf **on the day you start**, one line per batch: item, u
 **batch number, expiry date, cost per unit, MRP per unit**. Check the totals before saving:
 stock entries can be corrected, never deleted.
 
+An item added **by mistake** can be deleted while it has never been bought, sold or prescribed: use
+**Delete item** in its row in Stock, or **Delete** at the bottom of its page. Its opening stock comes out
+of the store and the accounts. Once it has purchase or sale history, untick **In use** instead.
+
 #### Glasses and lenses (optical shops)
 Where the shop stock mode is Optical or Both (Setup → Settings), use **Add glass / lens** in the catalogue. For a lens, copy its packet:
 
@@ -244,8 +248,8 @@ To find a lens anywhere, type its name and power: `stellify -1.00 -1.50` (SPH fi
 
 ### C9. Vendors (Pharmacy & stock → Vendors)
 Add each supplier (name, PAN/VAT, phone, contact person, payment terms in days, **delivery
-time in days**) and their **opening balance**: what the clinic already owed them on the start
-date. Leave the delivery time blank to have it worked out from past orders (else 7 days).
+time in days**). If you already owe them money, fill **You already owe them** while adding them; it
+becomes their **opening balance** (you can also enter it later on the vendor's page, once). Leave the delivery time blank to have it worked out from past orders (else 7 days).
 
 ### C10. Opening cash and bank (Money → Finance)
 Under **Opening cash and bank**, enter the cash in the drawer and the bank balance on the

@@ -1,11 +1,15 @@
 # Current Task
 
-## ▶ Resume here (handoff, 2026-11-26)
+## ▶ Resume here (handoff, 2026-12-29)
 Read this section first in every new conversation, then `decisions.md` (latest D-numbers) and
 `pilot-checklist.md`.
 
 **Where we are**
-- **Latest (2026-12-28):** D-167 **Lab, first version** (`/employee/lab`, from the owner's LabSmart photos): New bill, Lab bills (day
+- **Latest (2026-12-29):** D-169 **vendor dues while adding a vendor** ("You already owe them") and **Delete item** in Stock and on the
+  item / product page (only without purchase or sale history). **77 migrations** (last `20261229100000_delete_stock_items.sql`,
+  applied to dev; prod gets it on deploy). DB **159/159** · unit **35/35** · posture ✓ · build ✓ · E2E **398 passed**. Browser test: `.local-tools/e2e-delete.mjs`.
+  The guide's text is updated; its PDF is rebuilt with it.
+- **Before (2026-12-28):** D-167 **Lab, first version** (`/employee/lab`, from the owner's LabSmart photos): New bill, Lab bills (day
   list), Tests and rates, Referrals. Permissions `view_lab`, `manage_lab_orders`, `manage_lab_tests`; no plan feature needed.
   Admin dashboard: "Bills today" (OPD, pharmacy and lab, latest 8) and Lab as its own money line.
   D-168: the clinic's own doctors are referrers automatically (`lab_orders.referrer_member_id`).

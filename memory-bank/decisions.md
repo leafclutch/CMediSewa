@@ -1439,6 +1439,15 @@ forms for Enter, anything under [data-kbd="off"]. Boxes inside a closed <details
   (3) `issue_lab_bill` registers a new patient (needs only `manage_lab_orders`), bills at the catalogue rate, books REV_SERVICES,
   `invoices.source = 'lab'`. Dues follow the clinic's setting and limit, as at the OPD desk. Lab staff can collect dues.
   (4) The form copies the LabSmart photo; "Aadhaar" (India) became **National ID**. Results and reports are a later step.
+- **Vendor dues while adding, and deleting stock items (D-169, owner 2026-12-29: "add option to add the money they owe from us
+  while entering their name", "delete the stock item (if it do not have purchase history)"; migration 0077):**
+  (1) Add a vendor has **You already owe them** (+ as-of date). It posts the existing opening balance; blank posts nothing.
+  (2) `delete_stock_items` deletes only items with no purchase, purchase order, sale, prescription or recall, and not on hold, in an open
+  transfer or in an open count. Sales block too, though the owner named only purchases: old bills and returns need the item.
+  (3) The ledger stays append-only: stock on the shelf leaves by an adjustment "Item deleted" against OPENING_EQUITY (opening) or
+  INV_GAIN (found), so profit and loss shows no loss. The item is soft-deleted; barcode, SKU and lens power / frame are free again,
+  and a glass / lens product goes with its last variant.
+  (4) `item_delete_blocks` returns only the reason, as ledger_writer, because the app role may not read prescriptions.
 - **The clinic's own doctors are lab referrers (D-168, owner 2026-12-28: "why the dr which are already in our clinic are not
   there in referral ?"; migration 0076):** the lab reads active doctors live from `doctor_profiles`, shown as "Our doctors" in
   Referrals and in the bill's "Referred by". Not copied into `lab_referrers`, so no phone is needed and the list can't go stale.
