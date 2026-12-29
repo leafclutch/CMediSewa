@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireTenant } from "@/lib/auth/context";
-import { getOpticalProduct, masterLists } from "@/lib/inventory/data";
+import { deleteBlocks, getOpticalProduct, masterLists } from "@/lib/inventory/data";
+import { DeleteItemPanel } from "@/components/inventory/delete-item";
 import { OpticalProductForm } from "@/components/inventory/optical-product-form";
 import { PageHeader } from "@/components/ui/primitives";
 
@@ -13,11 +14,17 @@ export default async function EditOpticalProduct({ params }: { params: Promise<{
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [product, lists] = await Promise.all([getOpticalProduct(ctx.tenantId, id), masterLists(ctx.tenantId)]);
   if (!product) notFound();
+  const itemIds = product.variants.map((v) => v.item_id);
+  const blocks = Object.values(await deleteBlocks(ctx.tenantId, itemIds));
+  const block = (["purchases", "sales", "busy"] as const).find((b) => blocks.includes(b)) ?? null;
+  const backHref = ctx.stockMode === "both" ? "/admin/medicines?view=optical" : "/admin/medicines";
   return (
     <>
       <PageHeader title={[product.company, product.name].filter(Boolean).join(" ")}
         subtitle={`${product.category ?? "Uncategorised"} · ${product.product_kind === "glasses" ? "Glasses / Frame" : product.product_kind === "lens" ? "Lens" : "Accessory"} · ${product.variants.length} variant${product.variants.length === 1 ? "" : "s"}`} />
-      <OpticalProductForm product={product} lists={lists} backHref={ctx.stockMode === "both" ? "/admin/medicines?view=optical" : "/admin/medicines"} />
+      <OpticalProductForm product={product} lists={lists} backHref={backHref} />
+      {itemIds.length ? <DeleteItemPanel itemIds={itemIds} name={[product.company, product.name].filter(Boolean).join(" ")} block={block} after={backHref}
+        inStock={product.totalOnHand > 0 ? `${product.totalOnHand} ${product.default_unit_name}` : null} /> : null}
     </>
   );
 }
