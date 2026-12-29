@@ -63,10 +63,25 @@ export async function saveVendor(fd: FormData): Promise<{ ok: true; message: str
   const id = String(fd.get("id") ?? "") || null;
   if (id && !UUID.test(id)) return { ok: false, error: "Vendor not found." };
   const d = Object.fromEntries(["name", "pan_vat_no", "contact_person", "phone", "email", "address", "payment_terms_days", "lead_time_days", "notes"].map((k) => [k, String(fd.get(k) ?? "").trim()]));
-  const { error } = await serviceClient().rpc("save_vendor", { p_tenant: ctx.tenantId, p_vendor: id, p_d: { ...d, is_active: id ? fd.get("is_active") === "on" : true }, p_by: ctx.memberId });
+  // A new vendor can come with what the clinic already owes them; it is posted as their opening balance.
+  const owedText = id ? "" : String(fd.get("opening_amount") ?? "").replace(/[,\s]/g, "");
+  const owed = money(owedText || 0);
+  if (!Number.isFinite(owed) || owed < 0) return { ok: false, error: "Enter the amount you owe as a plain number, e.g. 25000." };
+  const poster = owed > 0 ? await requireTenant({ operation: "stock.post", permission: "manage_vendors", allowPendingTenant: true, next: "/admin/vendors" }) : null;
+  const { data: saved, error } = await serviceClient().rpc("save_vendor", { p_tenant: ctx.tenantId, p_vendor: id, p_d: { ...d, is_active: id ? fd.get("is_active") === "on" : true }, p_by: ctx.memberId });
   if (error) return { ok: false, error: friendly(error) };
+  if (poster) {
+    const { error: failed } = await serviceClient().rpc("post_vendor_opening", {
+      p_tenant: poster.tenantId, p_idempotency_key: crypto.randomUUID(), p_vendor: saved as string, p_amount: owed,
+      p_as_of: String(fd.get("opening_as_of") ?? "") || null, p_by: poster.memberId, p_session_level: poster.level, p_device: poster.deviceId,
+    });
+    if (failed) {
+      refresh();
+      return { ok: false, error: `${d.name} was added, but the amount you owe was not saved. Open the vendor and enter it under Opening balance. (${friendly(failed)})` };
+    }
+  }
   refresh(id ?? undefined);
-  return { ok: true, message: id ? "Vendor saved." : `${d.name} added.` };
+  return { ok: true, message: id ? "Vendor saved." : `${d.name} added${owed > 0 ? `. You owe them Rs. ${owed.toLocaleString("en-IN")}` : ""}.` };
 }
 
 export async function postVendorOpening(fd: FormData): Promise<{ ok: true; message: string } | Fail> {
