@@ -29,6 +29,10 @@ const ERRORS: [RegExp, string][] = [
   [/VARIANT_LABEL_REQUIRED/, "Every variant needs a label (e.g. Black 52mm or -1.50)."],
   [/BAD_PRODUCT_KIND/, "Choose Glasses / Frame, Lens, or Accessory."],
   [/PRODUCT_NOT_FOUND|VARIANT_NOT_FOUND/, "Product not found."],
+  [/ITEM_HAS_PURCHASES/, "This has purchase history, so it can't be deleted. Untick In use to stop selling it."],
+  [/ITEM_HAS_SALES/, "This has been sold, prescribed or recalled, so it can't be deleted. Untick In use to stop selling it."],
+  [/ITEM_BUSY/, "This is on hold for a customer, in an open transfer or in an open stock count. Finish that first, then delete it."],
+  [/NO_PERMISSION/, "You don't have permission for this."],
   [/ITEM_NOT_FOUND/, "Item not found."],
   [/PASSWORD_REQUIRED/, "Posting stock needs your password. A PIN session isn't enough."],
   [/NO_STORE_ACCESS/, "You don't manage this store."],
@@ -95,6 +99,21 @@ export async function saveItem(id: string | null, input: ItemInput): Promise<{ o
   revalidatePath("/admin/medicines");
   revalidatePath("/admin/stock");
   return { ok: true, id: data as string };
+}
+
+/** Delete items that were never bought or sold (D-169). What is on the shelf is taken out of stock and the accounts. */
+export async function deleteItems(itemIds: string[]): Promise<{ ok: true } | Fail> {
+  const ctx = await requireTenant({ operation: "stock.post", permission: "manage_items", allowPendingTenant: true, next: "/admin/stock" });
+  const ids = [...new Set(itemIds ?? [])];
+  if (!ids.length || ids.length > 600 || !ids.every((i) => UUID.test(i))) return { ok: false, error: "Item not found." };
+  const { error } = await serviceClient().rpc("delete_stock_items", {
+    p_tenant: ctx.tenantId, p_items: ids, p_by: ctx.memberId, p_session_level: ctx.level, p_device: ctx.deviceId,
+  });
+  if (error) return { ok: false, error: friendly(error) };
+  revalidatePath("/admin/medicines");
+  revalidatePath("/admin/stock");
+  revalidatePath("/employee/pharmacy");
+  return { ok: true };
 }
 
 export async function findItems(q: string, scope: "all" | "pharmacy" | "optical" = "all"): Promise<ItemRow[]> {

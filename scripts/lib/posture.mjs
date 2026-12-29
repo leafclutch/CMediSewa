@@ -14,6 +14,7 @@ export const EXPOSED_POSTING_FUNCTIONS = new Set([
   "record_expense", "record_other_income", "reverse_finance_entry", "post_finance_opening", "verify_finance_integrity",
   "record_patient_advance", "use_patient_advance", "apply_vendor_credit",
   "create_stock_hold", "release_stock_hold", "issue_lab_bill",
+  "item_delete_blocks", "delete_stock_items",
 ]);
 
 const LEDGER_TABLES = ["postings", "ledger_entries", "document_sequences", "ledger_accounts"];

@@ -51,7 +51,7 @@ const allVariants = async (tenantId: string) => (await allPages<VariantRecord>((
   .eq("tenant_id", tenantId).order("product_id").order("sort_order").order("item_id").range(a, b), "optical variants"))
   .map((v) => ({ ...v, power_sph: num(v.power_sph), power_cyl: num(v.power_cyl), power_add: num(v.power_add), thickness_mm: num(v.thickness_mm) }));
 /** What is on hand per item, across all stores. */
-async function onHandByItem(tenantId: string): Promise<Map<string, number>> {
+export async function onHandByItem(tenantId: string): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   for (const b of await allPages<{ item_id: string; qty_on_hand: number }>((a, z) => serviceClient().from("stock_balances").select("item_id, qty_on_hand").eq("tenant_id", tenantId)
     .order("batch_id").order("store_id").range(a, z), "balances")) out.set(b.item_id, (out.get(b.item_id) ?? 0) + Number(b.qty_on_hand));
@@ -111,6 +111,15 @@ export async function listItems(tenantId: string, q = ""): Promise<ItemRow[]> {
   if (!q.trim()) return all;
   const hit = searchMatcher(q);
   return all.filter((i) => hit(`${itemText(i)} ${barcodes.get(i.id) ?? ""}`, itemPower(i)));
+}
+
+export type DeleteBlock = "purchases" | "sales" | "busy";
+/** Why items can't be deleted (D-169), by item id. An item that is not in it can be deleted. */
+export async function deleteBlocks(tenantId: string, itemIds: string[]): Promise<Record<string, DeleteBlock>> {
+  if (!itemIds.length) return {};
+  const { data, error } = await serviceClient().rpc("item_delete_blocks", { p_tenant: tenantId, p_items: itemIds });
+  if (error) throw new Error(`delete check: ${error.message}`);
+  return data as Record<string, DeleteBlock>;
 }
 
 export type ItemDetail = {

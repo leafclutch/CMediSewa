@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { requireTenant, can } from "@/lib/auth/context";
-import { getAlerts, itemPower, itemText, listItems, listStores, packText, stockInStore, type OpticalKind } from "@/lib/inventory/data";
+import { deleteBlocks, getAlerts, itemPower, itemText, listItems, listStores, packText, stockInStore, type OpticalKind } from "@/lib/inventory/data";
 import { AlertList } from "@/components/inventory/alert-list";
 import { serviceClient } from "@/lib/supabase/service";
 import { searchMatcher } from "@/lib/inventory/search";
 import { OpeningStockForm } from "@/components/inventory/opening-stock-form";
 import { FoundStockForm } from "@/components/inventory/found-stock-form";
+import { DeleteItemLink } from "@/components/inventory/delete-item";
 import { LotActions } from "@/components/inventory/lot-actions";
 import { DisposalForm } from "@/components/inventory/disposal-form";
 import { PageHeader, Panel } from "@/components/ui/primitives";
@@ -89,6 +90,11 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
         )
     : (showViewTabs ? allRows.filter((r) => !r.item.optical) : allRows)
         .sort((a, b) => a.item.name.localeCompare(b.item.name));
+
+  // Delete is offered only on items that were never bought or sold (D-169).
+  const canDelete = can(ctx, "manage_items") && lotCan.adjust;
+  const blocks = canDelete ? await deleteBlocks(ctx.tenantId, rows.map((r) => r.item.id)) : {};
+  const deletable = (id: string) => canDelete && !blocks[id];
 
   const shownLots = rows.flatMap((r) => r.lots);
   const value = shownLots.reduce((s, l) => s + l.qty_on_hand * l.unit_cost_base, 0);
@@ -227,6 +233,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
                             <LotActions storeId={store.id} quarantineId={quarantine?.id ?? null} isQuarantine={store.kind === "quarantine"} can={lotCan}
                               baseUnitId={item.units.find((u) => u.is_base)!.id} baseUnit={item.units.find((u) => u.is_base)!.name}
                               lot={{ batch_id: l.batch_id, item_id: l.item_id, batch_no: l.batch_no, qty_on_hand: l.qty_on_hand, status: l.status, expired: l.expired }} />
+                            {n === 0 && deletable(item.id) ? <DeleteItemLink itemId={item.id} name={item.name} inStock={item.onHand > 0 ? packText(item.onHand, item.units) : null} /> : null}
                           </td>
                         </tr>
                       )))}
@@ -259,6 +266,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
                           <LotActions storeId={store.id} quarantineId={quarantine?.id ?? null} isQuarantine={store.kind === "quarantine"} can={lotCan}
                             baseUnitId={item.units.find((u) => u.is_base)!.id} baseUnit={item.units.find((u) => u.is_base)!.name}
                             lot={{ batch_id: l.batch_id, item_id: l.item_id, batch_no: l.batch_no, qty_on_hand: l.qty_on_hand, status: l.status, expired: l.expired }} />
+                          {n === 0 && deletable(item.id) ? <DeleteItemLink itemId={item.id} name={item.name} inStock={item.onHand > 0 ? packText(item.onHand, item.units) : null} /> : null}
                         </td>
                       </tr>
                     )))}

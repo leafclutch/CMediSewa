@@ -44,6 +44,11 @@ export default async function Vendors() {
               <label className="block"><span className={label}>Contact person</span><input name="contact_person" className={field} /></label>
               <label className="block"><span className={label}>Phone</span><input name="phone" type="tel" className={field} /></label>
               <label className="block"><span className={label}>Payment terms (days)</span><input name="payment_terms_days" type="number" min={0} max={365} className={field} /></label>
+              <div className="grid grid-cols-2 items-end gap-3">
+                <label className="block"><span className={label}>You already owe them (Rs.)</span><input name="opening_amount" inputMode="decimal" placeholder="0" className={field} /></label>
+                <label className="block"><span className={label}>As of</span><input name="opening_as_of" type="date" className={field} /></label>
+              </div>
+              <p className="text-xs text-ink-faint">Optional. Old dues from before you started here; bills you enter later are added by themselves. It goes into the accounts once.</p>
             </ActionForm>
           </Panel>
         ) : null}
