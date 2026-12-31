@@ -26,19 +26,11 @@ export type ItemRow = {
   optical: OpticalMeta | null;
 };
 
-/** "2 box + 3 strip + 4 tab" style, largest sellable unit first; base units otherwise. */
+/** An amount in the smallest unit, e.g. "1,105 tab" (owner, D-172: stock is never shown in boxes and strips). */
 export function packText(qtyBase: number, units: Unit[]): string {
-  const sorted = [...units].sort((a, b) => b.factor_to_base - a.factor_to_base);
-  if (sorted.length <= 1) return `${trim(qtyBase)} ${sorted[0]?.name ?? ""}`.trim();
-  let left = qtyBase;
-  const parts: string[] = [];
-  for (const u of sorted) {
-    const n = u.is_base ? left : Math.floor(left / u.factor_to_base + 1e-9);
-    if (n > 0) { parts.push(`${trim(n)} ${u.name}`); left = Math.round((left - n * u.factor_to_base) * 1000) / 1000; }
-  }
-  return parts.join(" + ") || `0 ${sorted.at(-1)!.name}`;
+  const base = units.find((u) => u.is_base) ?? units[0];
+  return `${Number(qtyBase.toFixed(3)).toLocaleString("en-IN", { maximumFractionDigits: 3 })} ${base?.name ?? ""}`.trim();
 }
-const trim = (n: number) => Number(n.toFixed(3)).toString();
 
 type VariantRecord = {
   item_id: string; product_id: string; variant_label: string; sort_order: number; frame_color: string | null; frame_size: string | null; frame_material: string | null; frame_rim: string | null;
