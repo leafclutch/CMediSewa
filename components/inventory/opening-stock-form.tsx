@@ -192,7 +192,7 @@ export function OpeningStockForm({ storeId, storeName, stockMode = "pharmacy" }:
                 <button type="button" onClick={() => set(i, { item: null, unit_id: "" })} className="w-full truncate rounded-control bg-sunken px-2 py-1.5 text-left text-sm" title="Change item">{r.item.name}</button>
               ) : <ItemPicker scope={stockMode === "optical" ? "optical" : stockMode === "pharmacy" ? "pharmacy" : "all"}
                 placeholder={stockMode === "optical" ? "Search category, company, frame or power" : "Search item"}
-                onPick={(it) => set(i, { item: it, unit_id: (it.units.find((u) => !u.is_base && u.can_purchase) ?? it.units[0])?.id ?? "" })} />}
+                onPick={(it) => set(i, { item: it, unit_id: (it.units.find((u) => u.is_base) ?? it.units[0])?.id ?? "" })} />}
             </div>
             <select value={r.unit_id} onChange={(e) => set(i, { unit_id: e.target.value })} aria-label="Unit" className={small} disabled={!r.item}>
               {(r.item?.units ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}{u.is_base ? "" : ` (${u.factor_to_base})`}</option>)}

@@ -221,7 +221,7 @@ export function PurchaseForm({ vendors, stores, defaultVendor, today, po, stockM
           </div>
         ) : null}
         <Picker stockMode={effectiveMode} onPick={(it) => { setFocusRow(rows.length); setRows([...rows, {
-          item: it, unit_id: (it.units.find((u) => u.can_purchase && !u.is_base) ?? it.units[0])!.id, qty: "", free_qty: "", unit_cost: "", discount_pct: "", tax_rate: 0,
+          item: it, unit_id: (it.units.find((u) => u.is_base) ?? it.units[0])!.id, qty: "", free_qty: "", unit_cost: "", discount_pct: "", tax_rate: 0,
           batch_no: "", expiry_date: "", mrp: "", short_expiry_reason: "",
         }]); }} />
       </section>
