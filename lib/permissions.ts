@@ -126,7 +126,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
     key: "pharmacy", name: "Pharmacy", homeRoute: "/employee/pharmacy", seeded: true,
     permissions: ["pharmacy_sell", "dispense_prescription", "sell_prescription_only", "override_batch", "view_billing",
       "manage_billing", "sale_returns", "view_stock", "receive_stock", "transfer_stock", "approve_transfers",
-      "manage_stock", "dispose_stock", "block_batches", "manage_items", "set_prices", "manage_purchases",
+      "manage_stock", "dispose_stock", "block_batches", "manage_items", "manage_purchases",
       "return_to_vendor", "manage_vendors", "pay_vendors", "view_cost_prices", "view_stock_reports"],
   },
   {

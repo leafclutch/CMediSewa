@@ -31,6 +31,7 @@ const ERRORS: [RegExp, string][] = [
   [/PASSWORD_REQUIRED/, "This needs your password. A PIN session isn't enough."],
   [/REAUTH_REQUIRED/, "Confirm your password again to void a bill."],
   [/LOTS_ALREADY_USED/, "Stock from this bill has already been sold, moved or adjusted, so it can't be voided. Use a purchase return."],
+  [/COST_CORRECTED/, "The cost of stock from this bill was corrected later. Set it back in Stock → Edit price, then void the bill."],
   [/HAS_PAYMENTS/, "Payments were made against this bill, so it can't be voided."],
   [/ALREADY_VOID/, "This bill is already void."],
   [/ALLOCATION_TOO_LARGE/, "That's more than the bill still owes."],

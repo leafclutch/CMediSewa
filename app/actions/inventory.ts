@@ -271,6 +271,9 @@ const MORE_ERRORS: [RegExp, string][] = [
   [/OTHER_MEMBER_MUST_POST/, "Someone other than the counter must post this count (clinic setting)."],
   [/DISPOSE_FROM_QUARANTINE/, "Stock is disposed from the quarantine store. Move it there first."],
   [/LOT_REQUIRED/, "Choose the lot."],
+  [/LOT_NOT_FOUND/, "That lot wasn't found."],
+  [/LOT_IN_TRANSFER/, "Some of this lot is on its way between stores. Receive that transfer first, then change the cost."],
+  [/BAD_PRICE|numeric field overflow/, "Enter each price as a plain number, e.g. 120 or 12.50."],
   [/BATCH_NOT_FOUND/, "No lot of this medicine has that batch number. Check the label."],
   [/BAD_BATCH_NO/, "Batch numbers use letters, numbers, / . _ - only."],
   [/RECALL_NOT_FOUND/, "That recall wasn't found."],
@@ -284,7 +287,7 @@ function friendlier(e: { message?: string; code?: string } | null): string {
 }
 type R = { ok: true; message?: string } | Fail;
 const stockOp = () => requireTenant({ operation: "stock.operate", permission: "view_stock", allowPendingTenant: true, next: "/admin/stock" });
-const stockPost = (permission: "manage_stock" | "block_batches" | "dispose_stock") =>
+const stockPost = (permission: "manage_stock" | "block_batches" | "dispose_stock" | "set_prices") =>
   requireTenant({ operation: "stock.post", permission, allowPendingTenant: true, next: "/admin/stock" });
 const refresh = () => { revalidatePath("/admin/stock"); revalidatePath("/admin/stock/counts"); revalidatePath("/admin/medicines"); };
 const rpc = async (fn: string, args: Record<string, unknown>): Promise<{ ok: true; data: unknown } | Fail> => {
@@ -334,6 +337,20 @@ export async function adjustStock(input: { idempotencyKey: string; storeId: stri
   if (!r.ok) return r;
   refresh();
   return { ok: true, message: "Adjustment posted." };
+}
+
+/** Correct a lot's prices (D-170), per `unitId`. A price left out stays as it is. Applies in every store. */
+export async function editPrices(input: { batchId: string; unitId: string; cost?: string; mrp?: string; sale?: string; reason: string }): Promise<R> {
+  const ctx = await stockPost("set_prices");
+  if (!UUID.test(input.batchId) || !UUID.test(input.unitId)) return { ok: false, error: "Refresh the page and try again." };
+  const price = (v: string | undefined) => (v === undefined ? null : /^\d+(\.\d+)?$|^\.\d+$/.test(String(v).replaceAll(",", "").trim()) ? Number(String(v).replaceAll(",", "")) : NaN);
+  const cost = price(input.cost), mrp = price(input.mrp), sale = price(input.sale);
+  if ([cost, mrp, sale].some(Number.isNaN)) return { ok: false, error: "Enter each price as a plain number, e.g. 120 or 12.50." };
+  const r = await rpc("edit_batch_prices", { p_tenant: ctx.tenantId, p_batch: input.batchId, p_unit: input.unitId, p_cost: cost, p_mrp: mrp, p_sale: sale,
+    p_reason: String(input.reason ?? "").slice(0, 250), p_by: ctx.memberId, p_session_level: ctx.level, p_device: ctx.deviceId });
+  if (!r.ok) return r;
+  refresh();
+  return { ok: true, message: r.data ? "Price changed." : "Nothing to change." };
 }
 
 export async function setBatchStatus(input: { batchId: string; status: "active" | "blocked" | "recalled"; reason: string }): Promise<R> {
