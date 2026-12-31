@@ -1439,6 +1439,9 @@ forms for Enter, anything under [data-kbd="off"]. Boxes inside a closed <details
   (3) `issue_lab_bill` registers a new patient (needs only `manage_lab_orders`), bills at the catalogue rate, books REV_SERVICES,
   `invoices.source = 'lab'`. Dues follow the clinic's setting and limit, as at the OPD desk. Lab staff can collect dues.
   (4) The form copies the LabSmart photo; "Aadhaar" (India) became **National ID**. Results and reports are a later step.
+- **Stock amounts are shown in tablets (D-172, owner 2026-12-31: "the amount of medicine we have are in box and strip, make it all in
+  tabs"):** `packText` gives the base unit only ("1,105 tab", not "11 box + 5 tab") on Stock, Medicines, Reorder, alerts and the pharmacy
+  screens. Display only; saved quantities are unchanged.
 - **Tablet is the default unit when adding stock (D-171, owner 2026-12-31: "make tab as a default while adding stock (opening and
   purchase)"):** opening stock and the purchase bill start each line on the item's base unit (tab, cap, pcs); strip and box can still be
   chosen. They used to start on the strip, and a pharmacy typed per-tablet prices on strip lines (10 times too cheap), corrected on
