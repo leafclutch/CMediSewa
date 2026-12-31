@@ -1439,6 +1439,10 @@ forms for Enter, anything under [data-kbd="off"]. Boxes inside a closed <details
   (3) `issue_lab_bill` registers a new patient (needs only `manage_lab_orders`), bills at the catalogue rate, books REV_SERVICES,
   `invoices.source = 'lab'`. Dues follow the clinic's setting and limit, as at the OPD desk. Lab staff can collect dues.
   (4) The form copies the LabSmart photo; "Aadhaar" (India) became **National ID**. Results and reports are a later step.
+- **Tablet is the default unit when adding stock (D-171, owner 2026-12-31: "make tab as a default while adding stock (opening and
+  purchase)"):** opening stock and the purchase bill start each line on the item's base unit (tab, cap, pcs); strip and box can still be
+  chosen. They used to start on the strip, and a pharmacy typed per-tablet prices on strip lines (10 times too cheap), corrected on
+  production at the owner's request. Purchase orders keep the pack as default, and a bill made from an order keeps the order's unit.
 - **Edit stock prices (D-170, owner 2026-12-31: "add an option for edit price (both cost and mrp) only in admin, and can be given
   permission for that from admin"; migration 0078):** Admin → Stock → a lot → **Edit price**: cost, MRP, sale price, per any unit, with a reason.
   (1) Permission `set_prices` (it existed, unused). The Pharmacy role carried it, so the migration takes it off **every** role: only the

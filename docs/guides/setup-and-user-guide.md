@@ -229,7 +229,7 @@ loose sale, returnable to vendor, barcodes (only if you use a scanner).
 
 ### C8. Opening stock (Stock → Opening stock)
 Enter what is on the shelf **on the day you start**, one line per batch: item, unit, quantity,
-**batch number, expiry date, cost per unit, MRP per unit**. Check the totals before saving:
+**batch number, expiry date, cost per unit, MRP per unit**. The unit starts on the smallest one (tablet); quantity, cost and MRP are all for the unit shown, so choose **strip** or **box** first if you count and price that way. Check the totals before saving:
 stock entries can be corrected, never deleted.
 
 An item added **by mistake** can be deleted while it has never been bought, sold or prescribed: use
