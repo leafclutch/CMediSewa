@@ -55,6 +55,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
     adjust: can(ctx, "manage_stock") && myAccess === "manage",
     block: can(ctx, "block_batches"),
     move: can(ctx, "transfer_stock") && (myAccess === "manage" || myAccess === "operate"),
+    price: can(ctx, "set_prices"),
   };
 
   const byItem = new Map<string, typeof lots>();
@@ -232,7 +233,8 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
                           <td className="px-5 py-2 align-top">
                             <LotActions storeId={store.id} quarantineId={quarantine?.id ?? null} isQuarantine={store.kind === "quarantine"} can={lotCan}
                               baseUnitId={item.units.find((u) => u.is_base)!.id} baseUnit={item.units.find((u) => u.is_base)!.name}
-                              lot={{ batch_id: l.batch_id, item_id: l.item_id, batch_no: l.batch_no, qty_on_hand: l.qty_on_hand, status: l.status, expired: l.expired }} />
+                              lot={{ batch_id: l.batch_id, item_id: l.item_id, batch_no: l.batch_no, qty_on_hand: l.qty_on_hand, status: l.status, expired: l.expired,
+                                cost: l.unit_cost_base, mrp: l.mrp_base, sale: l.sale_price_base }} units={item.units} />
                             {n === 0 && deletable(item.id) ? <DeleteItemLink itemId={item.id} name={item.name} inStock={item.onHand > 0 ? packText(item.onHand, item.units) : null} /> : null}
                           </td>
                         </tr>
@@ -265,7 +267,8 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
                         <td className="px-5 py-2 align-top">
                           <LotActions storeId={store.id} quarantineId={quarantine?.id ?? null} isQuarantine={store.kind === "quarantine"} can={lotCan}
                             baseUnitId={item.units.find((u) => u.is_base)!.id} baseUnit={item.units.find((u) => u.is_base)!.name}
-                            lot={{ batch_id: l.batch_id, item_id: l.item_id, batch_no: l.batch_no, qty_on_hand: l.qty_on_hand, status: l.status, expired: l.expired }} />
+                            lot={{ batch_id: l.batch_id, item_id: l.item_id, batch_no: l.batch_no, qty_on_hand: l.qty_on_hand, status: l.status, expired: l.expired,
+                                cost: l.unit_cost_base, mrp: l.mrp_base, sale: l.sale_price_base }} units={item.units} />
                           {n === 0 && deletable(item.id) ? <DeleteItemLink itemId={item.id} name={item.name} inStock={item.onHand > 0 ? packText(item.onHand, item.units) : null} /> : null}
                         </td>
                       </tr>

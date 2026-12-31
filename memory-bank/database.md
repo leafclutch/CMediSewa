@@ -311,7 +311,7 @@ Design reasons: D-38 to D-46. HRestroSewa comparison: `../docs/hrestrosewa-refer
     the store is sellable. Expired, blocked and recalled lots are never allocated to a sale,
     dispense or transfer to a sellable store (enforced in the allocation function, not the
     UI).
-  - Price changes (`set_prices`) go to **batch_price_history** `(batch_id, old, new,
+  - Price changes (`set_prices`) go to **batch_price_history** `(batch_id, old/new sale price, MRP and cost,
     changed_by, at, reason)`. **[OPEN] P-25:** whether a sale price may exceed MRP (the
     default is refused, `PRICE_ABOVE_MRP`).
   - Non-medicine items without a batch or expiry use `batch_no = 'NA'` and a null expiry
