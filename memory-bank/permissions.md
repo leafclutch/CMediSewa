@@ -49,7 +49,7 @@ capability permission.
 | **Open a patient's clinical chart / history; write a consultation; issue a prescription** | **A2** | PIN alone never opens a medical record (D-27). A3 if P-11 requires it for doctors |
 | Enter or view lab results (P2) | A2 | |
 | Any page in the **Admin** area | A2 | |
-| **Post** a purchase invoice, PO, purchase return, vendor payment, stock adjustment, count, disposal; block/recall a lot; item master and unit changes; sale price changes (`set_prices`) | A2 | |
+| **Post** a purchase invoice, PO, purchase return, vendor payment, stock adjustment, count, disposal; block/recall a lot; item master and unit changes; lot price corrections (`set_prices`) | A2 | |
 | Sale return posting; refunds; due/credit above the patient's limit; discounts above the role limit | A2 + recent re-auth | |
 | Void a sales invoice (same day) or a purchase invoice (untouched lots only); reverse a vendor payment or expense; opening stock and opening balances | A2 + recent re-auth | |
 | View cost prices, margins and finance (`view_cost_prices`, `view_finance`) | A2 | the counter UI hides cost by default |
@@ -99,7 +99,7 @@ read it, and so do the UI (to show step-up prompts) and the tests.
 | Clinical | `record_vitals`, `view_clinical`, `write_consultation`, `issue_prescriptions` (+ extras `print_prescriptions`, `view_all_clinical`, `break_glass`) | clinic |
 | Pharmacy counter | `pharmacy_sell`, `dispense_prescription`, `sell_prescription_only` (+ extra `override_batch`) | has pharmacy |
 | Inventory (store-scoped, §5a) | `view_stock`, `receive_stock`, `transfer_stock`, `approve_transfers`, `manage_stock` (adjustments, count posting), `dispose_stock`, `block_batches` | has pharmacy, or clinic stores |
-| Item master | `manage_items` (catalogue, units, barcodes, levels), `set_prices` (lot sale prices) | as inventory |
+| Item master | `manage_items` (catalogue, units, barcodes, levels), `set_prices` (a lot's cost, MRP and sale price; in no ready-made role, D-170) | as inventory |
 | Purchasing | `manage_purchases` (PO, purchase invoices), `return_to_vendor`, `manage_vendors` (vendor CRUD), `pay_vendors` (payments) | as inventory |
 | Billing | `view_billing`, `manage_billing` (+ extras `apply_discounts`, `void_invoices`, `sale_returns`, `issue_refunds`, `allow_credit`) | all |
 | Expenses & finance | `add_expenses`, `manage_expenses`, `view_finance`, `view_cost_prices` | all |
@@ -184,7 +184,7 @@ haven't been reviewed yet.
 |---|---|---|---|
 | **Registrar** | view/manage_patients, view/manage_appointments, view_schedules, view/manage_queue, **view/manage_billing (OPD fee and services bills, receipts, dues collection)**, print_prescriptions, add_expenses (optional) | — | `/employee/registrar` |
 | **Doctor** (requires a doctor credential) | view_patients, view_schedules, manage_own_leave, view_queue, record_vitals, view_clinical, write_consultation, issue_prescriptions, print_prescriptions | — | `/employee/opd` |
-| **Pharmacy** (pharmacist + cashier + stock, D-57; dispensing keys require a pharmacist credential, P-22) | pharmacy_sell, dispense_prescription, sell_prescription_only, override_batch, view/manage_billing, sale_returns, allow_credit (optional); view_stock, receive_stock, transfer_stock, approve_transfers, manage_stock, dispose_stock, block_batches, manage_items, set_prices; manage_purchases, return_to_vendor, manage_vendors, pay_vendors (admin may remove); view_cost_prices, view_stock_reports | Pharmacy = manage (+ any other store the admin assigns) | `/employee/pharmacy` |
+| **Pharmacy** (pharmacist + cashier + stock, D-57; dispensing keys require a pharmacist credential, P-22) | pharmacy_sell, dispense_prescription, sell_prescription_only, override_batch, view/manage_billing, sale_returns, allow_credit (optional); view_stock, receive_stock, transfer_stock, approve_transfers, manage_stock, dispose_stock, block_batches, manage_items; manage_purchases, return_to_vendor, manage_vendors, pay_vendors (admin may remove); view_cost_prices, view_stock_reports | Pharmacy = manage (+ any other store the admin assigns) | `/employee/pharmacy` |
 | **Lab Technician** (Phase 3) | view_patients, view_queue, view_lab, enter_lab_results | Lab store (Phase 3) | `/employee/lab` |
 
 **Optional templates** (offered when adding staff, not seeded as defaults):

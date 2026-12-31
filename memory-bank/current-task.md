@@ -1,11 +1,15 @@
 # Current Task
 
-## ▶ Resume here (handoff, 2026-12-29)
+## ▶ Resume here (handoff, 2026-12-31)
 Read this section first in every new conversation, then `decisions.md` (latest D-numbers) and
 `pilot-checklist.md`.
 
 **Where we are**
-- **Latest (2026-12-29):** D-169 **vendor dues while adding a vendor** ("You already owe them") and **Delete item** in Stock and on the
+- **Latest (2026-12-31):** D-170 **Edit price** (cost, MRP, sale price) on each lot in Admin → Stock. Admin only; staff get it by ticking
+  **Edit stock prices** (`set_prices`) on their role, which no role has by default. **78 migrations** (last
+  `20261231100000_edit_stock_prices.sql`, applied to dev; prod gets it on deploy). DB 162 · unit 35 · posture ✓ · build ✓ · E2E **398 passed**.
+  Browser test: `.local-tools/e2e-prices.mjs`. Run browser suites **one at a time** (dev database has an 8 s statement timeout).
+- **Before (2026-12-29):** D-169 **vendor dues while adding a vendor** ("You already owe them") and **Delete item** in Stock and on the
   item / product page (only without purchase or sale history). **77 migrations** (last `20261229100000_delete_stock_items.sql`,
   applied to dev; prod gets it on deploy). DB **159/159** · unit **35/35** · posture ✓ · build ✓ · E2E **398 passed**. Browser test: `.local-tools/e2e-delete.mjs`.
   The guide's text is updated; its PDF is rebuilt with it.

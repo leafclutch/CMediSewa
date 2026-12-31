@@ -1439,6 +1439,19 @@ forms for Enter, anything under [data-kbd="off"]. Boxes inside a closed <details
   (3) `issue_lab_bill` registers a new patient (needs only `manage_lab_orders`), bills at the catalogue rate, books REV_SERVICES,
   `invoices.source = 'lab'`. Dues follow the clinic's setting and limit, as at the OPD desk. Lab staff can collect dues.
   (4) The form copies the LabSmart photo; "Aadhaar" (India) became **National ID**. Results and reports are a later step.
+- **Edit stock prices (D-170, owner 2026-12-31: "add an option for edit price (both cost and mrp) only in admin, and can be given
+  permission for that from admin"; migration 0078):** Admin → Stock → a lot → **Edit price**: cost, MRP, sale price, per any unit, with a reason.
+  (1) Permission `set_prices` (it existed, unused). The Pharmacy role carried it, so the migration takes it off **every** role: only the
+  clinic admin has it until they tick "Edit stock prices" for a role. A2 (password); applies to the lot in every store.
+  (2) MRP / sale price: later sales only; sale price ≤ MRP unless the clinic allows it. Only changed fields are sent (no rounding drift).
+  (3) Cost: what is on the shelf is revalued per store by an adjustment (in at the new cost, then out at the old, so holds are safe),
+  against OPENING_EQUITY (opening stock) or INV_GAIN / INV_LOSS (bought, found). Past sales and the vendor's bill don't change. Refused
+  while the lot is in a dispatched transfer. `stock_report` leaves these movements out of its quantities.
+  (4) A purchase bill can't be voided while the cost of its stock differs from the bill (`COST_CORRECTED`): set it back first.
+  (5) Known limit: a customer return or bill void of a sale made before the correction comes back at the cost it was sold at, and a
+  return to the vendor uses the corrected cost.
+  (6) Every change is in `batch_price_history` and the audit log (`stock.price_edit`), before and after.
+  (7) Testing: run browser suites one at a time. Several at once push the dev database over its 8 s statement timeout.
 - **Vendor dues while adding, and deleting stock items (D-169, owner 2026-12-29: "add option to add the money they owe from us
   while entering their name", "delete the stock item (if it do not have purchase history)"; migration 0077):**
   (1) Add a vendor has **You already owe them** (+ as-of date). It posts the existing opening balance; blank posts nothing.
