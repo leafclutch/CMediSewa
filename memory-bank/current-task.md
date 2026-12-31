@@ -5,7 +5,10 @@ Read this section first in every new conversation, then `decisions.md` (latest D
 `pilot-checklist.md`.
 
 **Where we are**
-- **Latest (2026-12-31):** D-170 **Edit price** (cost, MRP, sale price) on each lot in Admin → Stock. Admin only; staff get it by ticking
+- **Latest (2026-12-31):** D-171 **tablet (base unit) is the default** in Opening stock and the purchase bill; no migration. Production data
+  fix for one pharmacy whose opening stock had tablet prices on strip lines: prices corrected; **open: were the quantities also typed in
+  tablets?** and three non-tablet items with tab/strip units (ask the owner).
+- **Before (2026-12-31):** D-170 **Edit price** (cost, MRP, sale price) on each lot in Admin → Stock. Admin only; staff get it by ticking
   **Edit stock prices** (`set_prices`) on their role, which no role has by default. **78 migrations** (last
   `20261231100000_edit_stock_prices.sql`, applied to dev; prod gets it on deploy). DB 162 · unit 35 · posture ✓ · build ✓ · E2E **398 passed**.
   Browser test: `.local-tools/e2e-prices.mjs`. Run browser suites **one at a time** (dev database has an 8 s statement timeout).
