@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { expiryText } from "@/lib/inventory/expiry";
 import { requireTenant, can } from "@/lib/auth/context";
 import { getOpenCount, listItems, listStores, stockInStore } from "@/lib/inventory/data";
 import { CountSheet, StartCount } from "@/components/inventory/count-sheet";
@@ -7,7 +8,7 @@ import { PageHeader, Panel } from "@/components/ui/primitives";
 export const metadata = { title: "Stock count" };
 export const dynamic = "force-dynamic";
 
-const exp = (d: string | null) => (d ? new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`)) : "none");
+const exp = (d: string | null) => expiryText(d, "none");
 
 export default async function Counts({ searchParams }: { searchParams: Promise<{ store?: string }> }) {
   const ctx = await requireTenant({ operation: "admin.area", permission: "view_stock", allowPendingTenant: true, next: "/admin/stock/counts" });

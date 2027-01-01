@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { EXPIRY_MAX } from "@/lib/inventory/expiry";
 import { batchOnFile, postPurchase } from "@/app/actions/purchasing";
 import { findItems } from "@/app/actions/inventory";
 import type { ItemRow } from "@/lib/inventory/data";
@@ -160,7 +161,7 @@ export function PurchaseForm({ vendors, stores, defaultVendor, today, po, stockM
                         {/* Batch number first for medicines: it is the first thing read off the vendor's bill (owner) */}
                         <input value={r.batch_no} onChange={(e) => set(i, { batch_no: e.target.value.toUpperCase() })} onBlur={() => void lookBatch(i)} placeholder={reqBatch ? "Batch" : "Optional"} aria-label="Batch number" className={f}
                           autoFocus={focusRow === i && reqBatch} />
-                        <input value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} type="date" aria-label="Expiry date" className={f} />
+                        <input value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} type="date" max={EXPIRY_MAX} aria-label="Expiry date" className={f} />
                       </>
                     ) : null}
                     <select value={r.unit_id} onChange={(e) => set(i, { unit_id: e.target.value })} aria-label="Unit" className={f}>{r.item.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>

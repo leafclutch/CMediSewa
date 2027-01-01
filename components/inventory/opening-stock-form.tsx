@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { EXPIRY_MAX } from "@/lib/inventory/expiry";
 import { findItems, findOpticalProducts, postOpeningStock, type OpeningLine } from "@/app/actions/inventory";
 import type { ItemRow, OpticalProductRow } from "@/lib/inventory/data";
 import type { StockMode } from "@/lib/auth/context";
@@ -201,7 +202,7 @@ export function OpeningStockForm({ storeId, storeName, stockMode = "pharmacy" }:
             {showBatchCols ? (
               <>
                 <input value={r.batch_no} onChange={(e) => set(i, { batch_no: e.target.value.toUpperCase() })} placeholder={reqBatch ? "Batch" : "Optional"} aria-label="Batch number" className={small} />
-                <input value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} type="date" aria-label="Expiry date" className={small} />
+                <input value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} type="date" max={EXPIRY_MAX} aria-label="Expiry date" className={small} />
               </>
             ) : null}
             <input value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })} inputMode="decimal" placeholder="Cost" aria-label="Cost per unit" className={small} />

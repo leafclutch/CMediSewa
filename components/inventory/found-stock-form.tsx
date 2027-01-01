@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { EXPIRY_MAX } from "@/lib/inventory/expiry";
 import { adjustStock } from "@/app/actions/inventory";
 import type { ItemRow } from "@/lib/inventory/data";
 import { ItemPicker } from "@/components/inventory/opening-stock-form";
@@ -47,7 +48,7 @@ export function FoundStockForm({ storeId, scope = "all" }: { storeId: string; sc
           {!hideBatch ? (
             <>
               <label><span className="block text-xs text-ink-faint">Batch{needsBatch ? "" : " (optional)"}</span><input required={needsBatch} value={f.batch_no} onChange={set("batch_no")} className={`${small} uppercase`} /></label>
-              <label><span className="block text-xs text-ink-faint">Expiry{needsBatch ? "" : " (optional)"}</span><input required={needsBatch} type="date" value={f.expiry_date} onChange={set("expiry_date")} className={small} /></label>
+              <label><span className="block text-xs text-ink-faint">Expiry{needsBatch ? "" : " (optional)"}</span><input required={needsBatch} type="date" max={EXPIRY_MAX} value={f.expiry_date} onChange={set("expiry_date")} className={small} /></label>
             </>
           ) : null}
           <label><span className="block text-xs text-ink-faint">Cost per unit</span><input required inputMode="decimal" value={f.unit_cost} onChange={set("unit_cost")} className={small} /></label>
