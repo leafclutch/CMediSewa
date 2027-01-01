@@ -5,7 +5,8 @@ Read this section first in every new conversation, then `decisions.md` (latest D
 `pilot-checklist.md`.
 
 **Where we are**
-- **Latest (2026-12-31):** D-172 stock amounts shown in tablets everywhere; no migration.
+- **Latest (2027-01-01):** D-173 Stock page crash on an unreadable expiry fixed, and such dates refused; no migration.
+- **Before (2026-12-31):** D-172 stock amounts shown in tablets everywhere; no migration.
 - **Before (2026-12-31):** D-171 **tablet (base unit) is the default** in Opening stock and the purchase bill; no migration. Production data
   fix for one pharmacy whose opening stock had tablet prices on strip lines: prices corrected; **open: were the quantities also typed in
   tablets?** and three non-tablet items with tab/strip units (ask the owner).

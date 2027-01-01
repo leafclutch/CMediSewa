@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { expiryProblem } from "@/lib/inventory/expiry";
 import { requireTenant } from "@/lib/auth/context";
 import { serviceClient } from "@/lib/supabase/service";
 import { inRange, parsePower, powerLabel, rangeText, type Power, type PowerField } from "@/lib/inventory/lens-power";
@@ -245,6 +246,8 @@ export async function postOpeningStock(input: { idempotencyKey: string; storeId:
   if (!UUID.test(input.idempotencyKey) || !UUID.test(input.storeId)) return { ok: false, error: "Refresh the page and try again." };
   const lines = input.lines ?? [];
   if (lines.length > 600) return { ok: false, error: `That is ${lines.length} lines. Post at most 600 at a time, so no line is lost.` };
+  const badDate = expiryProblem(lines);
+  if (badDate) return { ok: false, error: badDate };
   const { error } = await serviceClient().rpc("post_opening_stock", {
     p_tenant: ctx.tenantId, p_idempotency_key: input.idempotencyKey, p_store: input.storeId, p_lines: lines, p_note: String(input.note ?? "").slice(0, 300),
     p_by: ctx.memberId, p_session_level: ctx.level, p_device: ctx.deviceId,
@@ -332,6 +335,8 @@ export async function moveToQuarantine(input: { fromStoreId: string; batchId: st
 export type AdjustLine = { batch_id?: string; qty_base?: number; item_id?: string; unit_id?: string; qty?: number | string; batch_no?: string; expiry_date?: string; unit_cost?: number | string; mrp?: number | string; sale_price?: number | string };
 export async function adjustStock(input: { idempotencyKey: string; storeId: string; reason: string; note?: string; lines: AdjustLine[] }): Promise<R> {
   const ctx = await stockPost("manage_stock");
+  const badDate = expiryProblem(input.lines ?? []);
+  if (badDate) return { ok: false, error: badDate };
   const r = await rpc("post_stock_adjustment", { p_tenant: ctx.tenantId, p_idempotency_key: input.idempotencyKey, p_store: input.storeId, p_reason: input.reason,
     p_note: String(input.note ?? "").slice(0, 300), p_lines: (input.lines ?? []).slice(0, 100), p_by: ctx.memberId, p_session_level: ctx.level, p_device: ctx.deviceId });
   if (!r.ok) return r;

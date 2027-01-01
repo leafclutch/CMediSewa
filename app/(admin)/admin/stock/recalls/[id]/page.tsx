@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { expiryText } from "@/lib/inventory/expiry";
 import { requireTenant, can } from "@/lib/auth/context";
 import { getRecall } from "@/lib/inventory/recalls";
 import { PageHeader, Panel } from "@/components/ui/primitives";
@@ -40,7 +41,7 @@ export default async function Recall({ params }: { params: Promise<{ id: string 
         <Panel title="Lots and stock left" flush>
           <ul className="divide-y divide-line">{r.lots.map((l) => (
             <li key={l.batch_id} className="px-5 py-3">
-              <p className="text-sm">Lot {l.expiry ? `expiring ${when(`${l.expiry}T12:00:00+05:45`, false)}` : ""} <span className="text-ink-faint">(was {STATUS[l.was] ?? l.was}, now {STATUS[l.status] ?? l.status})</span></p>
+              <p className="text-sm">Lot {l.expiry ? `expiring ${expiryText(l.expiry, "", true)}` : ""} <span className="text-ink-faint">(was {STATUS[l.was] ?? l.was}, now {STATUS[l.status] ?? l.status})</span></p>
               {l.stores.length ? <ul className="mt-1 text-sm">{l.stores.map((s) => (
                 <li key={s.id} className="flex justify-between gap-3"><Link href={`/admin/stock?store=${s.id}`} className="text-pine hover:underline">{s.name}</Link><span className="tabular-nums">{qty(s.qty)} {r.unit}</span></li>))}</ul>
                 : <p className="text-sm text-ink-soft">None left.</p>}

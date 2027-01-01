@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { expiryText } from "@/lib/inventory/expiry";
 import { requireTenant } from "@/lib/auth/context";
 import { counterServices, counterStock, counterStores, dispensingQueue, heldRxItems, holdForCollection, listHolds, stockStores, todaysBills } from "@/lib/pharmacy/data";
 import { getOpenCount, itemPower, itemText, listItems, packText, stockInStore } from "@/lib/inventory/data";
@@ -94,7 +95,7 @@ export default async function PharmacyDesk({ searchParams }: { searchParams: Pro
       const rows = lots.map((l) => ({ l, it: itemOf.get(l.item_id) }))
         .filter(({ it }) => !term || (it && hit(itemText(it), itemPower(it))))
         .sort((a, b) => (a.it?.category ?? "zzz").localeCompare(b.it?.category ?? "zzz") || (a.it?.name ?? "").localeCompare(b.it?.name ?? "") || (a.l.expiry_date ?? "9").localeCompare(b.l.expiry_date ?? "9"));
-      const exp = (d: string | null) => (d ? new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`)) : "none");
+      const exp = (d: string | null) => expiryText(d, "none");
       const sheet = lots.map((l) => { const it = itemOf.get(l.item_id); return { batch_id: l.batch_id, item: it?.name ?? "", batch_no: l.batch_no, expiry: exp(l.expiry_date), unit: it?.units.find((u) => u.is_base)?.name ?? "", system: l.qty_on_hand }; })
         .sort((a, b) => a.item.localeCompare(b.item));
       const opticalStockView = here.kind === "optical" || (mode === "optical" && here.kind !== "pharmacy");

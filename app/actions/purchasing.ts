@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { expiryProblem } from "@/lib/inventory/expiry";
 import { requireTenant } from "@/lib/auth/context";
 import { serviceClient } from "@/lib/supabase/service";
 
@@ -108,6 +109,8 @@ export async function postPurchase(input: {
   const ctx = await requireTenant({ operation: "stock.post", permission: "manage_purchases", allowPendingTenant: true, next: "/admin/purchases/new" });
   if ((input.lines ?? []).length > 200) return { ok: false, error: "That is more than 200 lines. Split it into two, so no line is lost." };
   if (!UUID.test(input.idempotencyKey) || !UUID.test(input.vendorId) || !UUID.test(input.storeId)) return { ok: false, error: "Choose the vendor and the store." };
+  const badDate = expiryProblem(input.lines ?? []);
+  if (badDate) return { ok: false, error: badDate };
   const { data, error } = await serviceClient().rpc("post_purchase_invoice", {
     p_tenant: ctx.tenantId, p_idempotency_key: input.idempotencyKey, p_vendor: input.vendorId, p_vendor_invoice_no: String(input.billNo ?? "").slice(0, 40),
     p_vendor_invoice_date: input.billDate, p_store: input.storeId, p_lines: input.lines ?? [], p_bill_discount: money(input.billDiscount),

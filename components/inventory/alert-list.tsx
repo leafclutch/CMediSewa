@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { expiryText } from "@/lib/inventory/expiry";
 import type { StockAlert } from "@/lib/inventory/data";
 import { cn } from "@/lib/cn";
 
 const LABEL: Record<StockAlert["kind"], string> = {
   expired: "Expired", blocked: "Blocked / recalled", near_expiry: "Expiring soon", critical_stock: "Critically low", low_stock: "Reorder",
 };
-const when = (d: string | null) => (d ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`)) : "");
+const when = (d: string | null) => expiryText(d, "", true);
 
 function detail(a: StockAlert): string {
   switch (a.kind) {

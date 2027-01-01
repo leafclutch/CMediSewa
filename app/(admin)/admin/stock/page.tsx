@@ -3,6 +3,7 @@ import { requireTenant, can } from "@/lib/auth/context";
 import { deleteBlocks, getAlerts, itemPower, itemText, listItems, listStores, packText, stockInStore, type OpticalKind } from "@/lib/inventory/data";
 import { AlertList } from "@/components/inventory/alert-list";
 import { serviceClient } from "@/lib/supabase/service";
+import { expiryText } from "@/lib/inventory/expiry";
 import { searchMatcher } from "@/lib/inventory/search";
 import { OpeningStockForm } from "@/components/inventory/opening-stock-form";
 import { FoundStockForm } from "@/components/inventory/found-stock-form";
@@ -19,7 +20,7 @@ const KIND: Record<string, string> = { pharmacy: "Pharmacy", optical: "Optic", m
 const STORE_ORDER: Record<string, number> = { pharmacy: 0, optical: 1, main: 2, quarantine: 9 };
 const OPT_KIND: Record<OpticalKind, string> = { glasses: "Glasses", lens: "Lens", accessory: "Accessory" };
 const npr = (n: number) => `Rs. ${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-const exp = (d: string | null) => (d ? new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`)) : "no expiry");
+const exp = (d: string | null) => expiryText(d, "no expiry");
 
 export default async function Stock({ searchParams }: { searchParams: Promise<{ store?: string; view?: string; q?: string; category?: string; company?: string; kind?: string }> }) {
   const ctx = await requireTenant({ operation: "admin.area", permission: "view_stock", allowPendingTenant: true, next: "/admin/stock" });
